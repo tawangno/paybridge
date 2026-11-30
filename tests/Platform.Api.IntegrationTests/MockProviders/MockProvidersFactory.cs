@@ -26,6 +26,9 @@ public sealed class MockProvidersFactory : WebApplicationFactory<MockProvidersHo
     /// <summary>Extra configuration applied last; lets a test override or blank out values.</summary>
     public Dictionary<string, string?> Overrides { get; } = new(StringComparer.Ordinal);
 
+    /// <summary>Extra service registrations applied after the host's own.</summary>
+    public Action<IServiceCollection>? ConfigureTestServices { get; set; }
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Development");
@@ -48,7 +51,10 @@ public sealed class MockProvidersFactory : WebApplicationFactory<MockProvidersHo
         });
 
         builder.ConfigureServices(services =>
+        {
             services.AddHttpClient(MockProviderHttp.CallbackClientName)
-                .ConfigurePrimaryHttpMessageHandler(() => Callbacks));
+                .ConfigurePrimaryHttpMessageHandler(() => Callbacks);
+            ConfigureTestServices?.Invoke(services);
+        });
     }
 }

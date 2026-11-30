@@ -20,6 +20,9 @@ public static class ServiceCollectionExtensions
 
         services.AddSingleton(TimeProvider.System);
         services.AddSingleton<TransactionStore>();
+        services.AddSingleton<CallbackQueue>();
+        services.AddHostedService<CallbackDispatcher>();
+        services.AddHttpClient(MockProviderHttp.CallbackClientName, client => client.Timeout = TimeSpan.FromSeconds(10));
 
         return services;
     }
