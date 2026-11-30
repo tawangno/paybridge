@@ -25,6 +25,7 @@ system runs locally without any real payment service.
 - [Observability and security](#observability-and-security)
 - [Performance](#performance)
 - [Testing strategy](#testing-strategy)
+- [Known limitations](#known-limitations)
 - [Running from source](#running-from-source)
 - [Repository layout](#repository-layout)
 
@@ -102,8 +103,9 @@ sequenceDiagram
   entry per payment.
 - **Callback safety.** Every callback is logged (truncated). Bad signatures get 401, and duplicate or
   conflicting callbacks cannot change the data.
-- **Recovery.** A poller handles stuck `Pending` payments, an expiry job closes abandoned ones and a daily
-  reconciliation records differences. A transactional outbox sends signed tenant webhooks with exponential
+- **Recovery.** A poller asks the provider about payments and payouts stuck in `Pending`, by reference.
+  An expiry job closes those the provider has never seen, and a daily reconciliation of payments records
+  differences. A transactional outbox sends signed tenant webhooks with exponential
   backoff and marks them dead after 8 attempts. Work is claimed with `SKIP LOCKED`, so several workers can
   run side by side.
 - **Cache and read/write split.** Tenant config and routing are cached in Redis (cache-aside, 10 min) with
@@ -271,6 +273,23 @@ Machine, method, raw results, per-commit numbers and what is still not fixed:
 
 Rules: tests never call a real network, and a flaky test is fixed rather than skipped.
 Run them with `dotnet test` (Docker must be running for the integration tests).
+
+## Known limitations
+
+These are deliberate scope limits of a portfolio project, not oversights:
+
+- **Data Protection key ring is not encrypted at rest.** Provider and webhook secrets are encrypted with
+  ASP.NET Data Protection, but the key ring itself sits unencrypted in the `data_protection_keys` table.
+  Anyone who can read the database can therefore decrypt the secrets. In production, protect the keys with
+  `ProtectKeysWithCertificate` or a cloud KMS (for example Azure Key Vault or AWS KMS) and keep the
+  certificate or key outside the database.
+- **Rate limits are per API instance** (in memory). Several API instances behind a load balancer each
+  allow the full budget; a shared limiter would use the Redis `ratelimit` domain.
+- **Daily reconciliation covers payments only**; payouts are recovered by the poller and the expiry job but
+  are not part of the daily report.
+- **The Worker has no HTTP endpoint**, so it has no `/health` probes; use the process or container status.
+- Performance items that are measured but not fixed yet (count on very large pages, OFFSET paging, cold
+  cache misses) are listed in [docs/benchmark.md](docs/benchmark.md#not-fixed-yet).
 
 ## Running from source
 
