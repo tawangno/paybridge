@@ -55,3 +55,9 @@ dotnet_naming_style.async_suffix.capitalization = pascal_case
 # Test projects: xUnit method names use underscores
 [tests/**.cs]
 dotnet_diagnostic.CA1707.severity = none
+
+# EF Core migrations are generated code
+[src/**/Migrations/*.cs]
+generated_code = true
+dotnet_analyzer_diagnostic.severity = none
+

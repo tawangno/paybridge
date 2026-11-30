@@ -1,0 +1,90 @@
+using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
+using Platform.Core.Entities;
+
+namespace Platform.Core.Data;
+
+/// <summary>Model configuration shared by the read-write and read-only contexts.</summary>
+internal static class PayBridgeModel
+{
+    public static void Configure(ModelBuilder model)
+    {
+        model.Entity<Tenant>(e =>
+        {
+            e.ToTable("tenants");
+            e.Property(x => x.Name).HasMaxLength(200);
+            e.Property(x => x.ApiKeyHash).HasMaxLength(64);
+            e.HasIndex(x => x.ApiKeyHash).IsUnique();
+        });
+
+        model.Entity<ProviderAccount>(e =>
+        {
+            e.ToTable("provider_accounts");
+            e.Property(x => x.Provider).HasMaxLength(32);
+            e.Property(x => x.MerchantId).HasMaxLength(64);
+            e.Property(x => x.EncryptedSecret).HasMaxLength(2000);
+            e.HasIndex(x => new { x.TenantId, x.Provider }).IsUnique();
+            e.HasIndex(x => new { x.Provider, x.MerchantId }).IsUnique();
+            e.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        ConfigureTransaction<Payment>(model, "payments");
+        ConfigureTransaction<Payout>(model, "payouts");
+
+        model.Entity<LedgerEntry>(e =>
+        {
+            e.ToTable("ledger_entries", t => t.HasCheckConstraint(
+                "ck_ledger_entries_one_source",
+                "(\"PaymentId\" IS NOT NULL AND \"PayoutId\" IS NULL) OR (\"PaymentId\" IS NULL AND \"PayoutId\" IS NOT NULL)"));
+            e.Property(x => x.Id).UseIdentityAlwaysColumn();
+            e.Property(x => x.Amount).HasPrecision(18, 2);
+            e.Property(x => x.Direction).HasConversion<string>().HasMaxLength(8);
+            e.HasIndex(x => x.PaymentId).IsUnique().HasFilter("\"PaymentId\" IS NOT NULL");
+            e.HasIndex(x => x.PayoutId).IsUnique().HasFilter("\"PayoutId\" IS NOT NULL");
+            e.HasIndex(x => new { x.TenantId, x.CreatedAt });
+            e.HasOne<Payment>().WithMany().HasForeignKey(x => x.PaymentId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Payout>().WithMany().HasForeignKey(x => x.PayoutId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        model.Entity<CallbackLog>(e =>
+        {
+            e.ToTable("callback_logs");
+            e.Property(x => x.Id).UseIdentityAlwaysColumn();
+            e.Property(x => x.Provider).HasMaxLength(32);
+            e.Property(x => x.RawBody).HasMaxLength(CallbackLog.MaxRawBodyLength);
+            e.Property(x => x.Outcome).HasMaxLength(64);
+            e.HasIndex(x => x.ReceivedAt);
+        });
+
+        model.Entity<IdempotencyRecord>(e =>
+        {
+            e.ToTable("idempotency_records");
+            e.HasKey(x => new { x.TenantId, x.Key });
+            e.Property(x => x.Key).HasMaxLength(128);
+            e.Property(x => x.RequestHash).HasMaxLength(64);
+            e.Property(x => x.ResponseJson).HasColumnType("jsonb");
+        });
+
+        model.Entity<DataProtectionKey>().ToTable("data_protection_keys");
+    }
+
+    private static void ConfigureTransaction<T>(ModelBuilder model, string table)
+        where T : MoneyTransaction
+    {
+        model.Entity<T>(e =>
+        {
+            e.ToTable(table);
+            e.Property(x => x.Reference).HasMaxLength(64);
+            e.Property(x => x.Amount).HasPrecision(18, 2);
+            e.Property(x => x.Currency).HasMaxLength(3).IsFixedLength();
+            e.Property(x => x.Provider).HasMaxLength(32);
+            e.Property(x => x.ProviderTxnId).HasMaxLength(64);
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(16);
+            e.Property(x => x.FailureCode).HasMaxLength(64);
+            e.Property(x => x.RowVersion).IsRowVersion();
+            e.HasIndex(x => new { x.TenantId, x.Reference }).IsUnique();
+            e.HasIndex(x => new { x.Status, x.UpdatedAt });
+            e.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
+        });
+    }
+}
