@@ -193,15 +193,23 @@ public sealed class AdminOperations(
         }
 
         var total = await query.CountAsync(ct);
-        var items = await query
+        // Page first, then names: a tenant-name subquery inside the projection would run for every row
+        // the database skips over with OFFSET, not just for the rows on the page.
+        var rows = await query
             .OrderByDescending(t => t.CreatedAt)
             .Skip((page - 1) * size)
             .Take(size)
-            .Select(t => new TransactionRow(
-                t.TenantId,
-                db.Tenants.Where(x => x.Id == t.TenantId).Select(x => x.Name).First(),
-                t.Reference, t.Amount, t.Currency, t.Provider, t.Status.ToString(), t.ProviderTxnId, t.FailureCode, t.CreatedAt, t.UpdatedAt))
+            .Select(t => new { t.TenantId, t.Reference, t.Amount, t.Currency, t.Provider, t.Status, t.ProviderTxnId, t.FailureCode, t.CreatedAt, t.UpdatedAt })
             .ToListAsync(ct);
+
+        var tenantIds = rows.Select(r => r.TenantId).Distinct().ToList();
+        var names = tenantIds.Count == 0
+            ? []
+            : await db.Tenants.Where(x => tenantIds.Contains(x.Id)).ToDictionaryAsync(x => x.Id, x => x.Name, ct);
+        var items = rows.Select(t => new TransactionRow(
+                t.TenantId, names.GetValueOrDefault(t.TenantId, "?"),
+                t.Reference, t.Amount, t.Currency, t.Provider, t.Status.ToString(), t.ProviderTxnId, t.FailureCode, t.CreatedAt, t.UpdatedAt))
+            .ToList();
 
         return new PagedResult<TransactionRow>(items, page, size, total);
     }
