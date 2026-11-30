@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Platform.Core.Cache;
 using Platform.Core.Data;
 using Platform.Core.Services;
 
@@ -31,6 +32,11 @@ public static class ServiceCollectionExtensions
         services.AddDataProtection()
             .SetApplicationName("PayBridge")
             .PersistKeysToDbContext<AppDbContext>();
+
+        services.Configure<RedisOptions>(configuration.GetSection("Redis"));
+        services.AddSingleton<RedisConnectionRegistry>();
+        services.AddSingleton<TenantConfigCache>();
+        services.AddSingleton<CacheConsistencyChecker>();
 
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<SecretProtector>();

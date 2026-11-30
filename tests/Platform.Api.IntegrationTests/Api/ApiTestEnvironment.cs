@@ -10,6 +10,7 @@ using Platform.Api.IntegrationTests.MockProviders;
 using Platform.Core.Data;
 using Platform.Core.Services;
 using Testcontainers.PostgreSql;
+using Testcontainers.Redis;
 
 namespace Platform.Api.IntegrationTests.Api;
 
@@ -26,6 +27,9 @@ public sealed class ApiCollection : ICollectionFixture<ApiTestEnvironment>
 public sealed class ApiTestEnvironment : IAsyncLifetime
 {
     private readonly PostgreSqlContainer _postgres = new PostgreSqlBuilder("postgres:16").Build();
+    private readonly RedisContainer _redis = new RedisBuilder("redis:7").Build();
+
+    public string RedisConnectionString => _redis.GetConnectionString();
 
     public MockProvidersFactory Mock { get; } = new();
 
@@ -40,19 +44,37 @@ public sealed class ApiTestEnvironment : IAsyncLifetime
     {
         // simulate=timeout must outlast the API's provider timeout so the API really sees a timeout.
         Mock.Overrides["MockProviders:SimulatedTimeout"] = "00:00:30";
-        await _postgres.StartAsync();
-        Api = new ApiFactory(_postgres.GetConnectionString(), Mock);
+        await Task.WhenAll(_postgres.StartAsync(), _redis.StartAsync());
+        Api = new ApiFactory(_postgres.GetConnectionString(), Mock, _redis.GetConnectionString());
         Mock.Callbacks.ForwardTo = () => Api.Server.CreateHandler();
         Mock.Callbacks.ShouldForward = c => !DroppedReferences.Keys.Any(r => c.BodyText.Contains(r, StringComparison.Ordinal));
         _ = Mock.Server;
         _ = Api.Server;
     }
 
+    private readonly List<ApiFactory> _extraFactories = [];
+
+    /// <summary>
+    /// Extra API instances live until the collection ends: disposing one mid-run can close pooled
+    /// connections that EF Core shares between hosts using the same connection string.
+    /// </summary>
+    public ApiFactory Track(ApiFactory factory)
+    {
+        _extraFactories.Add(factory);
+        return factory;
+    }
+
     public async Task DisposeAsync()
     {
+        foreach (var extra in _extraFactories)
+        {
+            await extra.DisposeAsync();
+        }
+
         await Api.DisposeAsync();
         await Mock.DisposeAsync();
         await _postgres.DisposeAsync();
+        await _redis.DisposeAsync();
     }
 
     /// <summary>Creates a tenant with accounts for both mock providers and returns an authenticated client.</summary>
@@ -92,7 +114,11 @@ public sealed record TenantClient(Guid TenantId, string ApiKey, string MerchantA
     public void Dispose() => Http.Dispose();
 }
 
-public sealed class ApiFactory(string connectionString, MockProvidersFactory mock) : WebApplicationFactory<Program>
+public sealed class ApiFactory(
+    string connectionString,
+    MockProvidersFactory mock,
+    string? redisConnectionString,
+    Action<IServiceCollection>? configureServices = null) : WebApplicationFactory<Program>
 {
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -111,6 +137,7 @@ public sealed class ApiFactory(string connectionString, MockProvidersFactory moc
             ["GatewayIntegration:MockPayB:BaseAddress"] = "http://localhost/mockpay-b/",
             ["GatewayIntegration:MockPayA:Timeout"] = "00:00:02",
             ["GatewayIntegration:MockPayB:Timeout"] = "00:00:02",
+            ["Redis:ConnectionString"] = redisConnectionString ?? string.Empty,
         })
         {
             builder.UseSetting(key, value);
@@ -120,6 +147,7 @@ public sealed class ApiFactory(string connectionString, MockProvidersFactory moc
         {
             services.AddHttpClient<MockPayAApiClient>().ConfigurePrimaryHttpMessageHandler(() => mock.Server.CreateHandler());
             services.AddHttpClient<MockPayBApiClient>().ConfigurePrimaryHttpMessageHandler(() => mock.Server.CreateHandler());
+            configureServices?.Invoke(services);
         });
     }
 }

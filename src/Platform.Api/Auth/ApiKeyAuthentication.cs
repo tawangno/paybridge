@@ -38,7 +38,7 @@ public sealed class ApiKeyAuthenticationHandler(
         }
 
         var identity = new ClaimsIdentity(
-            [new Claim(ApiKeyDefaults.TenantIdClaim, tenant.Id.ToString()), new Claim(ClaimTypes.Name, tenant.Name)],
+            [new Claim(ApiKeyDefaults.TenantIdClaim, tenant.TenantId.ToString()), new Claim(ClaimTypes.Name, tenant.Name)],
             ApiKeyDefaults.Scheme);
         return AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(identity), ApiKeyDefaults.Scheme));
     }

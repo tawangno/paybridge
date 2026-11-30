@@ -1,0 +1,192 @@
+using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+using Platform.Core.Data;
+using StackExchange.Redis;
+
+namespace Platform.Core.Cache;
+
+/// <summary>Provider routing for a tenant. The secret stays Data-Protection encrypted, also inside Redis.</summary>
+public sealed record ProviderRoute(string Provider, string MerchantId, bool IsEnabled, string EncryptedSecret);
+
+/// <summary>Everything request handling needs to know about a tenant, cached as one value.</summary>
+public sealed record TenantConfig(
+    Guid TenantId,
+    string Name,
+    bool IsActive,
+    string ApiKeyHash,
+    string? WebhookUrl,
+    IReadOnlyList<ProviderRoute> Providers)
+{
+    public ProviderRoute? Route(string provider) =>
+        Providers.FirstOrDefault(p => string.Equals(p.Provider, provider, StringComparison.Ordinal));
+}
+
+/// <summary>
+/// Cache-aside for tenant configuration and provider routing (TTL 10 minutes) in the <c>config</c> Redis
+/// domain. Reads go to the reader endpoint, writes/deletes to the writer. Every Redis failure is logged
+/// and answered from the read-only database instead, so Redis being down never takes requests down.
+/// </summary>
+public sealed partial class TenantConfigCache(
+    RedisConnectionRegistry redis,
+    IDbContextFactory<AppReadOnlyDbContext> readContexts,
+    ILogger<TenantConfigCache> logger)
+{
+    public static readonly TimeSpan Ttl = TimeSpan.FromMinutes(10);
+
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+
+    public static string ConfigKey(Guid tenantId) => $"pb:tenant:{tenantId:N}:config";
+
+    public static string ApiKeyIndexKey(string apiKeyHash) => $"pb:apikey:{apiKeyHash}";
+
+    public static string MerchantIndexKey(string provider, string merchantId) => $"pb:merchant:{provider}:{merchantId}";
+
+    public async Task<TenantConfig?> GetAsync(Guid tenantId, CancellationToken cancellationToken)
+    {
+        var cached = await ReadAsync(ConfigKey(tenantId));
+        if (cached is not null)
+        {
+            return JsonSerializer.Deserialize<TenantConfig>(cached, Json);
+        }
+
+        var config = await LoadFromDatabaseAsync(tenantId, cancellationToken);
+        if (config is not null)
+        {
+            await StoreAsync(config);
+        }
+
+        return config;
+    }
+
+    public async Task<TenantConfig?> GetByApiKeyHashAsync(string apiKeyHash, CancellationToken cancellationToken)
+    {
+        var tenantId = await ReadAsync(ApiKeyIndexKey(apiKeyHash)) is { } id ? Guid.Parse(id) : await FindTenantIdAsync(t => t.ApiKeyHash == apiKeyHash, cancellationToken);
+        if (tenantId is not { } found)
+        {
+            return null;
+        }
+
+        var config = await GetAsync(found, cancellationToken);
+        return config?.ApiKeyHash == apiKeyHash ? config : null; // guards against a stale index entry
+    }
+
+    public async Task<TenantConfig?> GetByMerchantAsync(string provider, string merchantId, CancellationToken cancellationToken)
+    {
+        Guid? tenantId;
+        if (await ReadAsync(MerchantIndexKey(provider, merchantId)) is { } id)
+        {
+            tenantId = Guid.Parse(id);
+        }
+        else
+        {
+            await using var db = await readContexts.CreateDbContextAsync(cancellationToken);
+            tenantId = await db.ProviderAccounts
+                .Where(a => a.Provider == provider && a.MerchantId == merchantId)
+                .Select(a => (Guid?)a.TenantId)
+                .SingleOrDefaultAsync(cancellationToken);
+        }
+
+        if (tenantId is not { } found)
+        {
+            return null;
+        }
+
+        var config = await GetAsync(found, cancellationToken);
+        return config?.Route(provider)?.MerchantId == merchantId ? config : null;
+    }
+
+    /// <summary>Removes cached entries. Call after the database transaction has committed.</summary>
+    public async Task InvalidateAsync(Guid tenantId, IEnumerable<string>? extraKeys = null)
+    {
+        var keys = new List<RedisKey> { ConfigKey(tenantId) };
+        keys.AddRange((extraKeys ?? []).Select(k => (RedisKey)k));
+
+        try
+        {
+            if (await redis.GetWriterAsync(RedisDomain.Config) is { } db)
+            {
+                await db.KeyDeleteAsync([.. keys]);
+            }
+        }
+        catch (Exception ex) when (ex is RedisException or TimeoutException)
+        {
+            // TTL bounds the staleness if an invalidation is lost.
+            LogInvalidateFailed(logger, ex, tenantId);
+        }
+    }
+
+    internal async Task<TenantConfig?> LoadFromDatabaseAsync(Guid tenantId, CancellationToken cancellationToken)
+    {
+        await using var db = await readContexts.CreateDbContextAsync(cancellationToken);
+        var tenant = await db.Tenants.SingleOrDefaultAsync(t => t.Id == tenantId, cancellationToken);
+        if (tenant is null)
+        {
+            return null;
+        }
+
+        var routes = await db.ProviderAccounts
+            .Where(a => a.TenantId == tenantId)
+            .OrderBy(a => a.Provider)
+            .Select(a => new ProviderRoute(a.Provider, a.MerchantId, a.IsEnabled, a.EncryptedSecret))
+            .ToListAsync(cancellationToken);
+
+        return new TenantConfig(tenant.Id, tenant.Name, tenant.IsActive, tenant.ApiKeyHash, tenant.WebhookUrl, routes);
+    }
+
+    internal static string Serialize(TenantConfig config) => JsonSerializer.Serialize(config, Json);
+
+    private async Task<Guid?> FindTenantIdAsync(System.Linq.Expressions.Expression<Func<Entities.Tenant, bool>> predicate, CancellationToken cancellationToken)
+    {
+        await using var db = await readContexts.CreateDbContextAsync(cancellationToken);
+        return await db.Tenants.Where(predicate).Select(t => (Guid?)t.Id).SingleOrDefaultAsync(cancellationToken);
+    }
+
+    private async Task<string?> ReadAsync(string key)
+    {
+        try
+        {
+            return await redis.GetReaderAsync(RedisDomain.Config) is { } db ? (string?)await db.StringGetAsync(key) : null;
+        }
+        catch (Exception ex) when (ex is RedisException or TimeoutException)
+        {
+            LogReadFailed(logger, ex);
+            return null;
+        }
+    }
+
+    private async Task StoreAsync(TenantConfig config)
+    {
+        try
+        {
+            if (await redis.GetWriterAsync(RedisDomain.Config) is not { } db)
+            {
+                return;
+            }
+
+            var batch = db.CreateBatch();
+            var writes = new List<Task>
+            {
+                batch.StringSetAsync(ConfigKey(config.TenantId), Serialize(config), Ttl),
+                batch.StringSetAsync(ApiKeyIndexKey(config.ApiKeyHash), config.TenantId.ToString("N"), Ttl),
+            };
+            writes.AddRange(config.Providers.Select(p =>
+                (Task)batch.StringSetAsync(MerchantIndexKey(p.Provider, p.MerchantId), config.TenantId.ToString("N"), Ttl)));
+            batch.Execute();
+            await Task.WhenAll(writes);
+        }
+        catch (Exception ex) when (ex is RedisException or TimeoutException)
+        {
+            LogWriteFailed(logger, ex);
+        }
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Redis read failed; serving tenant config from the database")]
+    private static partial void LogReadFailed(ILogger logger, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Redis write failed; tenant config not cached")]
+    private static partial void LogWriteFailed(ILogger logger, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Redis invalidation failed for tenant {TenantId}; entry expires with its TTL")]
+    private static partial void LogInvalidateFailed(ILogger logger, Exception exception, Guid tenantId);
+}

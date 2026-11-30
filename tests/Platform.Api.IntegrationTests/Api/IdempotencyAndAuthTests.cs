@@ -152,7 +152,13 @@ public sealed class IdempotencyAndAuthTests(ApiTestEnvironment env)
     public async Task Deactivated_tenant_is_rejected()
     {
         using var tenant = await env.CreateTenantAsync();
-        await env.WithDbAsync(db => db.Tenants.Where(t => t.Id == tenant.TenantId).ExecuteUpdateAsync(s => s.SetProperty(t => t.IsActive, false)));
+        using (var warm = await tenant.Http.GetAsync(new Uri("/v1/payments/X", UriKind.Relative)))
+        {
+            warm.StatusCode.Should().Be(HttpStatusCode.NotFound, "the key works and its config is now cached");
+        }
+
+        await ((Platform.Core.Services.TenantService)env.Api.Services.GetService(typeof(Platform.Core.Services.TenantService))!)
+            .SetActiveAsync(tenant.TenantId, false, CancellationToken.None);
 
         using var response = await tenant.Http.GetAsync(new Uri("/v1/payments/X", UriKind.Relative));
 

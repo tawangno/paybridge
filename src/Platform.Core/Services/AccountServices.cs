@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Platform.Core.Cache;
 using Platform.Core.Data;
 using Platform.Core.Entities;
 
@@ -10,59 +11,81 @@ public sealed record ResolvedProviderAccount(Guid TenantId, string Provider, str
     public override string ToString() => $"ResolvedProviderAccount {{ TenantId = {TenantId}, Provider = {Provider}, MerchantId = {MerchantId}, Secret = *** }}";
 }
 
+/// <summary>Provider accounts: reads through <see cref="TenantConfigCache"/>, writes invalidate it after commit.</summary>
 public sealed class ProviderAccountService(
     IDbContextFactory<AppDbContext> writeContexts,
-    IDbContextFactory<AppReadOnlyDbContext> readContexts,
+    TenantConfigCache cache,
     SecretProtector protector)
 {
     public async Task<ResolvedProviderAccount?> FindForTenantAsync(Guid tenantId, string provider, CancellationToken cancellationToken)
     {
-        await using var db = await readContexts.CreateDbContextAsync(cancellationToken);
-        var account = await db.ProviderAccounts
-            .SingleOrDefaultAsync(a => a.TenantId == tenantId && a.Provider == provider && a.IsEnabled, cancellationToken);
-        return account is null ? null : Resolve(account);
+        var config = await cache.GetAsync(tenantId, cancellationToken);
+        return config?.Route(provider) is { IsEnabled: true } route ? Resolve(tenantId, route) : null;
     }
 
     public async Task<ResolvedProviderAccount?> FindByMerchantAsync(string provider, string merchantId, CancellationToken cancellationToken)
     {
-        await using var db = await readContexts.CreateDbContextAsync(cancellationToken);
-        var account = await db.ProviderAccounts
-            .SingleOrDefaultAsync(a => a.Provider == provider && a.MerchantId == merchantId && a.IsEnabled, cancellationToken);
-        return account is null ? null : Resolve(account);
+        var config = await cache.GetByMerchantAsync(provider, merchantId, cancellationToken);
+        return config?.Route(provider) is { IsEnabled: true } route ? Resolve(config.TenantId, route) : null;
     }
 
     /// <summary>Creates or updates the tenant's account for a provider; the secret is encrypted before storage.</summary>
     public async Task UpsertAsync(Guid tenantId, string provider, string merchantId, string secret, CancellationToken cancellationToken)
     {
-        await using var db = await writeContexts.CreateDbContextAsync(cancellationToken);
-        var account = await db.ProviderAccounts.SingleOrDefaultAsync(a => a.TenantId == tenantId && a.Provider == provider, cancellationToken);
-        if (account is null)
+        string? previousMerchant;
+        await using (var db = await writeContexts.CreateDbContextAsync(cancellationToken))
         {
-            db.ProviderAccounts.Add(new ProviderAccount
+            var account = await db.ProviderAccounts.SingleOrDefaultAsync(a => a.TenantId == tenantId && a.Provider == provider, cancellationToken);
+            previousMerchant = account?.MerchantId;
+            if (account is null)
             {
-                TenantId = tenantId,
-                Provider = provider,
-                MerchantId = merchantId,
-                EncryptedSecret = protector.Protect(secret),
-            });
-        }
-        else
-        {
-            account.MerchantId = merchantId;
-            account.EncryptedSecret = protector.Protect(secret);
-            account.IsEnabled = true;
+                db.ProviderAccounts.Add(new ProviderAccount
+                {
+                    TenantId = tenantId,
+                    Provider = provider,
+                    MerchantId = merchantId,
+                    EncryptedSecret = protector.Protect(secret),
+                });
+            }
+            else
+            {
+                account.MerchantId = merchantId;
+                account.EncryptedSecret = protector.Protect(secret);
+                account.IsEnabled = true;
+            }
+
+            await db.SaveChangesAsync(cancellationToken);
         }
 
-        await db.SaveChangesAsync(cancellationToken);
+        await cache.InvalidateAsync(tenantId, MerchantKeys(provider, merchantId, previousMerchant));
     }
 
-    private ResolvedProviderAccount Resolve(ProviderAccount account) =>
-        new(account.TenantId, account.Provider, account.MerchantId, protector.Unprotect(account.EncryptedSecret));
+    /// <summary>Feature toggle for a tenant's provider channel.</summary>
+    public async Task SetEnabledAsync(Guid tenantId, string provider, bool enabled, CancellationToken cancellationToken)
+    {
+        await using (var db = await writeContexts.CreateDbContextAsync(cancellationToken))
+        {
+            await db.ProviderAccounts
+                .Where(a => a.TenantId == tenantId && a.Provider == provider)
+                .ExecuteUpdateAsync(s => s.SetProperty(a => a.IsEnabled, enabled), cancellationToken);
+        }
+
+        await cache.InvalidateAsync(tenantId);
+    }
+
+    private static IEnumerable<string> MerchantKeys(string provider, string merchantId, string? previous) =>
+        previous is null || previous == merchantId
+            ? [TenantConfigCache.MerchantIndexKey(provider, merchantId)]
+            : [TenantConfigCache.MerchantIndexKey(provider, merchantId), TenantConfigCache.MerchantIndexKey(provider, previous)];
+
+    private ResolvedProviderAccount Resolve(Guid tenantId, ProviderRoute route) =>
+        new(tenantId, route.Provider, route.MerchantId, protector.Unprotect(route.EncryptedSecret));
 }
 
 public sealed class TenantService(
     IDbContextFactory<AppDbContext> writeContexts,
     IDbContextFactory<AppReadOnlyDbContext> readContexts,
+    TenantConfigCache cache,
     TimeProvider clock)
 {
     /// <summary>Creates a tenant. The returned API key is shown once; only its hash is stored.</summary>
@@ -77,11 +100,42 @@ public sealed class TenantService(
         return (tenant, apiKey);
     }
 
-    public async Task<Tenant?> FindActiveByApiKeyAsync(string apiKey, CancellationToken cancellationToken)
+    /// <summary>Active tenant for an API key, served from the cache when possible.</summary>
+    public async Task<TenantConfig?> FindActiveByApiKeyAsync(string apiKey, CancellationToken cancellationToken)
     {
-        var hash = ApiKeys.Hash(apiKey);
+        var config = await cache.GetByApiKeyHashAsync(ApiKeys.Hash(apiKey), cancellationToken);
+        return config is { IsActive: true } ? config : null;
+    }
+
+    public async Task<Tenant?> FindByNameAsync(string name, CancellationToken cancellationToken)
+    {
         await using var db = await readContexts.CreateDbContextAsync(cancellationToken);
-        return await db.Tenants.SingleOrDefaultAsync(t => t.ApiKeyHash == hash && t.IsActive, cancellationToken);
+        return await db.Tenants.SingleOrDefaultAsync(t => t.Name == name, cancellationToken);
+    }
+
+    public async Task SetActiveAsync(Guid tenantId, bool active, CancellationToken cancellationToken)
+    {
+        await using (var db = await writeContexts.CreateDbContextAsync(cancellationToken))
+        {
+            await db.Tenants.Where(t => t.Id == tenantId).ExecuteUpdateAsync(s => s.SetProperty(t => t.IsActive, active), cancellationToken);
+        }
+
+        await cache.InvalidateAsync(tenantId);
+    }
+
+    /// <summary>Issues a new API key (shown once); the old key stops working immediately.</summary>
+    public async Task<string> RotateApiKeyAsync(Guid tenantId, CancellationToken cancellationToken)
+    {
+        var apiKey = ApiKeys.Generate();
+        string? oldHash;
+        await using (var db = await writeContexts.CreateDbContextAsync(cancellationToken))
+        {
+            oldHash = await db.Tenants.Where(t => t.Id == tenantId).Select(t => t.ApiKeyHash).SingleOrDefaultAsync(cancellationToken);
+            await db.Tenants.Where(t => t.Id == tenantId).ExecuteUpdateAsync(s => s.SetProperty(t => t.ApiKeyHash, ApiKeys.Hash(apiKey)), cancellationToken);
+        }
+
+        await cache.InvalidateAsync(tenantId, oldHash is null ? null : [TenantConfigCache.ApiKeyIndexKey(oldHash)]);
+        return apiKey;
     }
 
     /// <summary>Sets (or clears, with nulls) the tenant's webhook endpoint; the secret is encrypted.</summary>
@@ -93,17 +147,15 @@ public sealed class TenantService(
             throw new ArgumentException("An absolute webhook URL needs a secret.", nameof(secret));
         }
 
-        await using var db = await writeContexts.CreateDbContextAsync(cancellationToken);
-        await db.Tenants.Where(t => t.Id == tenantId).ExecuteUpdateAsync(
-            s => s.SetProperty(t => t.WebhookUrl, url == null ? null : url.AbsoluteUri)
-                .SetProperty(t => t.EncryptedWebhookSecret, secret == null ? null : protector.Protect(secret)),
-            cancellationToken);
-    }
+        await using (var db = await writeContexts.CreateDbContextAsync(cancellationToken))
+        {
+            await db.Tenants.Where(t => t.Id == tenantId).ExecuteUpdateAsync(
+                s => s.SetProperty(t => t.WebhookUrl, url == null ? null : url.AbsoluteUri)
+                    .SetProperty(t => t.EncryptedWebhookSecret, secret == null ? null : protector.Protect(secret)),
+                cancellationToken);
+        }
 
-    public async Task<Tenant?> FindByNameAsync(string name, CancellationToken cancellationToken)
-    {
-        await using var db = await readContexts.CreateDbContextAsync(cancellationToken);
-        return await db.Tenants.SingleOrDefaultAsync(t => t.Name == name, cancellationToken);
+        await cache.InvalidateAsync(tenantId);
     }
 }
 

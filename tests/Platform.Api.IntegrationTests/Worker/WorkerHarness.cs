@@ -58,6 +58,7 @@ public sealed class WorkerHarness : IAsyncDisposable
         var settings = new Dictionary<string, string?>(StringComparer.Ordinal)
         {
             ["ConnectionStrings:Postgres"] = env.ConnectionString,
+            ["Redis:ConnectionString"] = env.RedisConnectionString,
             ["GatewayIntegration:MockPayA:BaseAddress"] = "http://localhost/mockpay-a/",
             ["GatewayIntegration:MockPayB:BaseAddress"] = "http://localhost/mockpay-b/",
             ["Worker:RunLoops"] = "false",
