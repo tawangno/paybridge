@@ -79,9 +79,16 @@ public sealed class MockPayAHandler(
             return ProviderErrors.Duplicate(transaction.Reference);
         }
 
-        _ = mode;
-        callbacks.Enqueue(new CallbackJob(transaction, Deliveries: 1));
-        return Results.Json(MockPayAResponse.From(transaction, includeTransactionId: true).Signed(Secret));
+        callbacks.Enqueue(new CallbackJob(transaction, Simulation.CallbackDeliveries(mode)));
+
+        if (!await Simulation.HoldIfTimeoutAsync(mode, options.Value.SimulatedTimeout, timeProvider, cancellationToken))
+        {
+            return Results.Empty;
+        }
+
+        return mode == SimulateMode.Malformed
+            ? Simulation.MalformedResponse()
+            : Results.Json(MockPayAResponse.From(transaction, Simulation.IncludeTransactionId(mode)).Signed(Secret));
     }
 
     public IResult Get(string reference, string? merchantId, string? sign)
