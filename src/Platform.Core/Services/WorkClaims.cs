@@ -1,0 +1,139 @@
+using Microsoft.EntityFrameworkCore;
+using Npgsql;
+using Platform.Core.Data;
+using Platform.Core.Entities;
+
+namespace Platform.Core.Services;
+
+public sealed record ClaimedPayment(Guid Id, Guid TenantId, string Reference, string Provider, decimal Amount, string Currency, DateTimeOffset CreatedAt);
+
+/// <summary>
+/// Hands out work to competing workers. Rows are selected with <c>FOR UPDATE SKIP LOCKED</c> and leased by
+/// moving a timestamp forward inside the same short transaction, so the slow provider/webhook call happens
+/// without holding a lock and no two workers process the same row at the same time.
+/// </summary>
+public sealed class WorkClaims(IDbContextFactory<AppDbContext> contexts, TimeProvider clock)
+{
+    public async Task<IReadOnlyList<ClaimedPayment>> ClaimPendingPaymentsAsync(
+        TimeSpan minimumAge, int batchSize, TimeSpan lease, CancellationToken cancellationToken)
+    {
+        var now = clock.GetUtcNow();
+        var createdBefore = now - minimumAge;
+
+        await using var db = await contexts.CreateDbContextAsync(cancellationToken);
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+
+        var rows = await db.Payments
+            .FromSql($"""
+                SELECT *, xmin FROM payments
+                WHERE "Status" = 'Pending'
+                  AND "CreatedAt" <= {createdBefore}
+                  AND ("NextCheckAt" IS NULL OR "NextCheckAt" <= {now})
+                ORDER BY "CreatedAt"
+                LIMIT {batchSize}
+                FOR UPDATE SKIP LOCKED
+                """)
+            .ToListAsync(cancellationToken);
+
+        foreach (var row in rows)
+        {
+            row.NextCheckAt = now + lease;
+        }
+
+        await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+
+        return rows.Select(p => new ClaimedPayment(p.Id, p.TenantId, p.Reference, p.Provider, p.Amount, p.Currency, p.CreatedAt)).ToList();
+    }
+
+    public async Task<IReadOnlyList<OutboxMessage>> ClaimOutboxAsync(int batchSize, TimeSpan lease, CancellationToken cancellationToken)
+    {
+        var now = clock.GetUtcNow();
+
+        await using var db = await contexts.CreateDbContextAsync(cancellationToken);
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+
+        var rows = await db.OutboxMessages
+            .FromSql($"""
+                SELECT * FROM outbox_messages
+                WHERE "Status" = 'Pending' AND "NextAttemptAt" <= {now}
+                ORDER BY "NextAttemptAt"
+                LIMIT {batchSize}
+                FOR UPDATE SKIP LOCKED
+                """)
+            .ToListAsync(cancellationToken);
+
+        foreach (var row in rows)
+        {
+            row.NextAttemptAt = now + lease;
+        }
+
+        await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return rows;
+    }
+
+    public async Task MarkSentAsync(Guid messageId, CancellationToken cancellationToken)
+    {
+        var now = clock.GetUtcNow();
+        await using var db = await contexts.CreateDbContextAsync(cancellationToken);
+        await db.OutboxMessages.Where(m => m.Id == messageId).ExecuteUpdateAsync(
+            s => s.SetProperty(m => m.Status, OutboxStatus.Sent)
+                .SetProperty(m => m.SentAt, now)
+                .SetProperty(m => m.Attempts, m => m.Attempts + 1)
+                .SetProperty(m => m.LastError, (string?)null),
+            cancellationToken);
+    }
+
+    /// <summary>Records a failed attempt; after <see cref="OutboxMessage.MaxAttempts"/> the message is Dead.</summary>
+    public async Task<OutboxStatus> MarkFailedAsync(Guid messageId, int attemptsSoFar, string error, TimeSpan baseDelay, CancellationToken cancellationToken)
+    {
+        var attempts = attemptsSoFar + 1;
+        var status = attempts >= OutboxMessage.MaxAttempts ? OutboxStatus.Dead : OutboxStatus.Pending;
+        var next = clock.GetUtcNow() + Webhooks.Backoff(baseDelay, attempts);
+        var truncated = error.Length <= 500 ? error : error[..500];
+
+        await using var db = await contexts.CreateDbContextAsync(cancellationToken);
+        await db.OutboxMessages.Where(m => m.Id == messageId).ExecuteUpdateAsync(
+            s => s.SetProperty(m => m.Status, status)
+                .SetProperty(m => m.Attempts, attempts)
+                .SetProperty(m => m.NextAttemptAt, next)
+                .SetProperty(m => m.LastError, truncated),
+            cancellationToken);
+        return status;
+    }
+
+    /// <summary>
+    /// Runs <paramref name="work"/> only if this process obtains the PostgreSQL session advisory lock
+    /// <paramref name="lockKey"/>; returns false when another instance holds it.
+    /// </summary>
+    public async Task<bool> RunExclusiveAsync(long lockKey, Func<CancellationToken, Task> work, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(work);
+
+        await using var db = await contexts.CreateDbContextAsync(cancellationToken);
+        var connection = (NpgsqlConnection)db.Database.GetDbConnection();
+        await connection.OpenAsync(cancellationToken);
+
+        await using (var acquire = new NpgsqlCommand("SELECT pg_try_advisory_lock(@key)", connection))
+        {
+            acquire.Parameters.AddWithValue("key", lockKey);
+            if (await acquire.ExecuteScalarAsync(cancellationToken) is not true)
+            {
+                return false;
+            }
+        }
+
+        try
+        {
+            await work(cancellationToken);
+            return true;
+        }
+        finally
+        {
+            await using var release = new NpgsqlCommand("SELECT pg_advisory_unlock(@key)", connection);
+            release.Parameters.AddWithValue("key", lockKey);
+            await release.ExecuteScalarAsync(CancellationToken.None);
+        }
+    }
+}

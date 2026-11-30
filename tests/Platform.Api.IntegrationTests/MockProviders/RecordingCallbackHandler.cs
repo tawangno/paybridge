@@ -23,6 +23,9 @@ public sealed class RecordingCallbackHandler : HttpMessageHandler
     /// <summary>When set, each callback is also delivered to this handler (e.g. the API test server).</summary>
     public Func<HttpMessageHandler>? ForwardTo { get; set; }
 
+    /// <summary>Return false to record a callback but drop it (simulates a lost callback).</summary>
+    public Func<RecordedCallback, bool> ShouldForward { get; set; } = _ => true;
+
     /// <summary>Waits until at least <paramref name="count"/> callbacks match, or the timeout passes.</summary>
     public async Task<IReadOnlyList<RecordedCallback>> WaitForAsync(
         Func<RecordedCallback, bool> predicate,
@@ -52,13 +55,14 @@ public sealed class RecordingCallbackHandler : HttpMessageHandler
             .Concat(request.Content?.Headers ?? Enumerable.Empty<KeyValuePair<string, IEnumerable<string>>>())
             .ToDictionary(h => h.Key, h => string.Join(",", h.Value), StringComparer.OrdinalIgnoreCase);
 
-        _calls.Enqueue(new RecordedCallback(
+        var recorded = new RecordedCallback(
             request.RequestUri!,
             request.Content?.Headers.ContentType?.MediaType,
             headers,
-            body));
+            body);
+        _calls.Enqueue(recorded);
 
-        if (ForwardTo is null)
+        if (ForwardTo is null || !ShouldForward(recorded))
         {
             return new HttpResponseMessage(HttpStatusCode.OK);
         }

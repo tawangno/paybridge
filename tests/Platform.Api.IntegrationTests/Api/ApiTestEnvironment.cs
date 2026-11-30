@@ -31,6 +31,11 @@ public sealed class ApiTestEnvironment : IAsyncLifetime
 
     public ApiFactory Api { get; private set; } = null!;
 
+    public string ConnectionString => _postgres.GetConnectionString();
+
+    /// <summary>Callbacks mentioning any of these references are recorded but never reach the API ("lost").</summary>
+    public System.Collections.Concurrent.ConcurrentDictionary<string, bool> DroppedReferences { get; } = new(StringComparer.Ordinal);
+
     public async Task InitializeAsync()
     {
         // simulate=timeout must outlast the API's provider timeout so the API really sees a timeout.
@@ -38,6 +43,7 @@ public sealed class ApiTestEnvironment : IAsyncLifetime
         await _postgres.StartAsync();
         Api = new ApiFactory(_postgres.GetConnectionString(), Mock);
         Mock.Callbacks.ForwardTo = () => Api.Server.CreateHandler();
+        Mock.Callbacks.ShouldForward = c => !DroppedReferences.Keys.Any(r => c.BodyText.Contains(r, StringComparison.Ordinal));
         _ = Mock.Server;
         _ = Api.Server;
     }

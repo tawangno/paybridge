@@ -84,6 +84,22 @@ public sealed class TenantService(
         return await db.Tenants.SingleOrDefaultAsync(t => t.ApiKeyHash == hash && t.IsActive, cancellationToken);
     }
 
+    /// <summary>Sets (or clears, with nulls) the tenant's webhook endpoint; the secret is encrypted.</summary>
+    public async Task SetWebhookAsync(Guid tenantId, Uri? url, string? secret, SecretProtector protector, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(protector);
+        if (url is not null && (string.IsNullOrEmpty(secret) || !url.IsAbsoluteUri))
+        {
+            throw new ArgumentException("An absolute webhook URL needs a secret.", nameof(secret));
+        }
+
+        await using var db = await writeContexts.CreateDbContextAsync(cancellationToken);
+        await db.Tenants.Where(t => t.Id == tenantId).ExecuteUpdateAsync(
+            s => s.SetProperty(t => t.WebhookUrl, url == null ? null : url.AbsoluteUri)
+                .SetProperty(t => t.EncryptedWebhookSecret, secret == null ? null : protector.Protect(secret)),
+            cancellationToken);
+    }
+
     public async Task<Tenant?> FindByNameAsync(string name, CancellationToken cancellationToken)
     {
         await using var db = await readContexts.CreateDbContextAsync(cancellationToken);

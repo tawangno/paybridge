@@ -25,6 +25,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Platform.Api\Platform.Api.csproj" />
     <ProjectReference Include="..\..\src\MockProviders.Host\MockProviders.Host.csproj" Aliases="MockHost" />
+    <ProjectReference Include="..\..\src\Platform.Worker\Platform.Worker.csproj" Aliases="WorkerHost" />
   </ItemGroup>
 
 </Project>

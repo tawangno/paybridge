@@ -14,6 +14,8 @@ internal static class PayBridgeModel
             e.ToTable("tenants");
             e.Property(x => x.Name).HasMaxLength(200);
             e.Property(x => x.ApiKeyHash).HasMaxLength(64);
+            e.Property(x => x.WebhookUrl).HasMaxLength(500);
+            e.Property(x => x.EncryptedWebhookSecret).HasMaxLength(2000);
             e.HasIndex(x => x.ApiKeyHash).IsUnique();
         });
 
@@ -66,6 +68,32 @@ internal static class PayBridgeModel
             e.Property(x => x.ResponseJson).HasColumnType("text");
         });
 
+        model.Entity<OutboxMessage>(e =>
+        {
+            e.ToTable("outbox_messages");
+            e.Property(x => x.EventType).HasMaxLength(64);
+            e.Property(x => x.PayloadJson).HasColumnType("text");
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(16);
+            e.Property(x => x.LastError).HasMaxLength(500);
+            e.HasIndex(x => new { x.Status, x.NextAttemptAt });
+        });
+
+        model.Entity<ReconciliationResult>(e =>
+        {
+            e.ToTable("reconciliation_results");
+            e.Property(x => x.Id).UseIdentityAlwaysColumn();
+            e.Property(x => x.Reference).HasMaxLength(64);
+            e.Property(x => x.Provider).HasMaxLength(32);
+            e.Property(x => x.Discrepancy).HasMaxLength(32);
+            e.Property(x => x.LocalStatus).HasMaxLength(16);
+            e.Property(x => x.ProviderStatus).HasMaxLength(32);
+            e.Property(x => x.LocalAmount).HasPrecision(18, 2);
+            e.Property(x => x.ProviderAmount).HasPrecision(18, 2);
+            e.Property(x => x.Detail).HasMaxLength(500);
+            e.HasIndex(x => x.RunId);
+            e.HasIndex(x => new { x.TenantId, x.RunAt });
+        });
+
         model.Entity<DataProtectionKey>().ToTable("data_protection_keys");
     }
 
@@ -84,7 +112,7 @@ internal static class PayBridgeModel
             e.Property(x => x.FailureCode).HasMaxLength(64);
             e.Property(x => x.RowVersion).IsRowVersion();
             e.HasIndex(x => new { x.TenantId, x.Reference }).IsUnique();
-            e.HasIndex(x => new { x.Status, x.UpdatedAt });
+            e.HasIndex(x => new { x.Status, x.CreatedAt });
             e.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
         });
     }

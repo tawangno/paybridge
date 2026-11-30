@@ -104,7 +104,8 @@ public sealed class TransactionService(IDbContextFactory<AppDbContext> contexts,
                 return new ApplyResult(ApplyOutcome.NotFound, null);
             }
 
-            var outcome = Decide(db, kind, entity, update);
+            var webhooksEnabled = await db.Tenants.AnyAsync(t => t.Id == tenantId && t.WebhookUrl != null, cancellationToken);
+            var outcome = Decide(db, kind, entity, update, webhooksEnabled);
             if (outcome is ApplyOutcome.Mismatch or ApplyOutcome.ConflictingFinalStatus or ApplyOutcome.AlreadyApplied ||
                 (outcome == ApplyOutcome.NoChange && !db.ChangeTracker.HasChanges()))
             {
@@ -123,7 +124,7 @@ public sealed class TransactionService(IDbContextFactory<AppDbContext> contexts,
         }
     }
 
-    private ApplyOutcome Decide(AppDbContext db, MoneyKind kind, MoneyTransaction entity, ProviderUpdate update)
+    private ApplyOutcome Decide(AppDbContext db, MoneyKind kind, MoneyTransaction entity, ProviderUpdate update, bool webhooksEnabled)
     {
         if ((update.Amount is { } amount && amount != entity.Amount) ||
             (update.Currency is { } currency && currency != entity.Currency) ||
@@ -157,7 +158,7 @@ public sealed class TransactionService(IDbContextFactory<AppDbContext> contexts,
 
         PaymentStateMachine.Transition(entity, target, now);
 
-        if (target == PaymentStatus.Failed)
+        if (target is PaymentStatus.Failed or PaymentStatus.Expired)
         {
             entity.FailureCode = update.FailureCode;
         }
@@ -173,6 +174,12 @@ public sealed class TransactionService(IDbContextFactory<AppDbContext> contexts,
                 Direction = kind == MoneyKind.Payment ? LedgerDirection.Credit : LedgerDirection.Debit,
                 CreatedAt = now,
             });
+        }
+
+        // Outbox row joins the same SaveChanges (one transaction) as the status change it announces.
+        if (webhooksEnabled)
+        {
+            db.OutboxMessages.Add(Webhooks.CreateMessage(kind, entity, now));
         }
 
         return ApplyOutcome.Changed;

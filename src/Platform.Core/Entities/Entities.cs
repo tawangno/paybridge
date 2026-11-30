@@ -11,6 +11,12 @@ public sealed class Tenant
 
     public bool IsActive { get; set; } = true;
 
+    /// <summary>Where status-change webhooks are delivered; null disables webhooks.</summary>
+    public string? WebhookUrl { get; set; }
+
+    /// <summary>HMAC key for webhook signatures, protected with Data Protection.</summary>
+    public string? EncryptedWebhookSecret { get; set; }
+
     public DateTimeOffset CreatedAt { get; set; }
 }
 
@@ -68,6 +74,12 @@ public abstract class MoneyTransaction
 
     public DateTimeOffset UpdatedAt { get; set; }
 
+    /// <summary>
+    /// Worker lease: a worker that claims this row (with <c>FOR UPDATE SKIP LOCKED</c>) pushes this into the
+    /// future so no other worker checks it with the provider until the lease expires.
+    /// </summary>
+    public DateTimeOffset? NextCheckAt { get; set; }
+
     /// <summary>Optimistic concurrency token mapped to PostgreSQL <c>xmin</c>.</summary>
     public uint RowVersion { get; set; }
 }
@@ -122,6 +134,74 @@ public sealed class CallbackLog
 
     public static string Truncate(string body) =>
         body.Length <= MaxRawBodyLength ? body : body[..MaxRawBodyLength];
+}
+
+public enum OutboxStatus
+{
+    Pending,
+    Sent,
+    Dead,
+}
+
+/// <summary>
+/// Webhook to deliver to a tenant, written in the same transaction as the status change it announces.
+/// </summary>
+public sealed class OutboxMessage
+{
+    public const int MaxAttempts = 8;
+
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+
+    public Guid TenantId { get; set; }
+
+    /// <summary>e.g. <c>payment.succeeded</c>, <c>payout.failed</c>.</summary>
+    public required string EventType { get; set; }
+
+    public required string PayloadJson { get; set; }
+
+    public OutboxStatus Status { get; set; } = OutboxStatus.Pending;
+
+    public int Attempts { get; set; }
+
+    /// <summary>Earliest time of the next attempt; also used as the dispatcher's lease.</summary>
+    public DateTimeOffset NextAttemptAt { get; set; }
+
+    public string? LastError { get; set; }
+
+    public DateTimeOffset CreatedAt { get; set; }
+
+    public DateTimeOffset? SentAt { get; set; }
+}
+
+/// <summary>One discrepancy found by the reconciliation job (only differences are stored).</summary>
+public sealed class ReconciliationResult
+{
+    public long Id { get; set; }
+
+    public Guid RunId { get; set; }
+
+    public DateTimeOffset RunAt { get; set; }
+
+    public Guid TenantId { get; set; }
+
+    public Guid PaymentId { get; set; }
+
+    public required string Reference { get; set; }
+
+    public required string Provider { get; set; }
+
+    /// <summary>STATUS_MISMATCH, AMOUNT_MISMATCH, MISSING_AT_PROVIDER or QUERY_FAILED.</summary>
+    public required string Discrepancy { get; set; }
+
+    public required string LocalStatus { get; set; }
+
+    public string? ProviderStatus { get; set; }
+
+    public decimal LocalAmount { get; set; }
+
+    public decimal? ProviderAmount { get; set; }
+
+    public string? Detail { get; set; }
 }
 
 public sealed class IdempotencyRecord
