@@ -1,0 +1,4 @@
+# Reviewed false positives (gitleaks fingerprint: commit:file:rule:line).
+# README curl example with the documented fake demo support key from .env.example; the README now uses a
+# variable instead, but the commit stays in history.
+4ee07bf0be9cd06f3e9bb73d8e51c328b0c1ed10:README.md:curl-auth-header:200

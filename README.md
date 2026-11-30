@@ -171,7 +171,8 @@ services from an IDE.
 
 ```bash
 API=http://localhost:5062
-KEY=pbk_demo-only-change-me          # DEMO_API_KEY from .env
+KEY=pbk_demo-only-change-me          # DEMO_API_KEY from .env (fake, demo only)
+SUPPORT_KEY=pbs_demo-only-change-me  # DEMO_SUPPORT_KEY from .env (fake, demo only)
 
 # Create a payment (Idempotency-Key is required)
 curl -s -X POST "$API/v1/payments" \
@@ -197,7 +198,7 @@ curl -s -X POST "$API/v1/payments" \
   -d '{"reference":"ORDER-1002","amount":1.00,"currency":"THB","provider":"mockpay-b","providerOptions":{"simulate":"duplicate_callback"}}'
 
 # Read-only support view for the AI chat agent (separate key type)
-curl -s "$API/support/v1/payments/ORDER-1001" -H "X-Api-Key: pbs_demo-only-change-me"
+curl -s "$API/support/v1/payments/ORDER-1001" -H "X-Api-Key: $SUPPORT_KEY"
 # 200 {"reference":"ORDER-1001","status":"Succeeded","amount":150.00,"currency":"THB","provider":"mockpay-a","failureCode":null,...}
 ```
 
