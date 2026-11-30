@@ -18,6 +18,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <None Include="..\..\tools\test-vectors\vectors.json" Link="TestVectors\vectors.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\src\Platform.Api\Platform.Api.csproj" />
     <ProjectReference Include="..\..\src\MockProviders.Host\MockProviders.Host.csproj" Aliases="MockHost" />
   </ItemGroup>

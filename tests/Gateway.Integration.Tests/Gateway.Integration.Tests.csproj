@@ -22,6 +22,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <None Include="..\..\tools\test-vectors\vectors.json" Link="TestVectors\vectors.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\src\Gateway.Integration\Gateway.Integration.csproj" />
   </ItemGroup>
 
