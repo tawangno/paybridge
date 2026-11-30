@@ -40,25 +40,35 @@ public sealed class CacheConsistencyChecker(
         }
 
         // 1. Collect the cached keys and their values (Redis).
-        var entries = new List<(string Key, string Value)>();
-        var cached = 0;
+        var keys = new List<RedisKey>();
         foreach (var server in servers.Where(s => s.IsConnected && !s.IsReplica))
         {
-            await foreach (var key in server.KeysAsync(db.Database, "pb:*"))
+            await foreach (var key in server.KeysAsync(db.Database, "pb:*", pageSize: ReadBatchSize))
             {
-                cached++;
-                string? value;
-                using (PlatformTelemetry.StartRedis("GET"))
-                {
-                    value = await db.StringGetAsync(key);
-                }
+                keys.Add(key);
+            }
+        }
 
-                if (value is not null) // null: expired between scan and read
+        // Values are fetched with MGET in batches: one round trip per batch instead of one per key.
+        var entries = new List<(string Key, string Value)>(keys.Count);
+        foreach (var batch in keys.Chunk(ReadBatchSize))
+        {
+            RedisValue[] values;
+            using (PlatformTelemetry.StartRedis("MGET", batch.Length))
+            {
+                values = await db.StringGetAsync(batch);
+            }
+
+            for (var i = 0; i < batch.Length; i++)
+            {
+                if (!values[i].IsNull) // null: expired between scan and read
                 {
-                    entries.Add((key.ToString(), value));
+                    entries.Add((batch[i].ToString(), values[i].ToString()));
                 }
             }
         }
+
+        var cached = keys.Count;
 
         // 2. Load the matching database state in bulk (a few queries instead of one or two per key).
         var configIds = entries.Select(e => ConfigTenantId(e.Key)).OfType<Guid>().ToHashSet();
@@ -120,6 +130,7 @@ public sealed class CacheConsistencyChecker(
         return new ConsistencyReport(true, tenants, cached, differences);
     }
 
+    private const int ReadBatchSize = 500;
     private const string ConfigPrefix = "pb:tenant:";
     private const string ConfigSuffix = ":config";
     private const string ApiKeyPrefix = "pb:apikey:";
