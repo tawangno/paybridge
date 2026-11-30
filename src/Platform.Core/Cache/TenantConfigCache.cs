@@ -135,6 +135,28 @@ public sealed partial class TenantConfigCache(
         return new TenantConfig(tenant.Id, tenant.Name, tenant.IsActive, tenant.ApiKeyHash, tenant.WebhookUrl, routes);
     }
 
+    /// <summary>Loads many tenant configs with two queries (tenants, then all their accounts).</summary>
+    internal async Task<Dictionary<Guid, TenantConfig>> LoadManyFromDatabaseAsync(IReadOnlyCollection<Guid> tenantIds, CancellationToken cancellationToken)
+    {
+        if (tenantIds.Count == 0)
+        {
+            return [];
+        }
+
+        await using var db = await readContexts.CreateDbContextAsync(cancellationToken);
+        var tenants = await db.Tenants.Where(t => tenantIds.Contains(t.Id)).ToListAsync(cancellationToken);
+        var routes = (await db.ProviderAccounts
+                .Where(a => tenantIds.Contains(a.TenantId))
+                .OrderBy(a => a.Provider)
+                .Select(a => new { a.TenantId, Route = new ProviderRoute(a.Provider, a.MerchantId, a.IsEnabled, a.EncryptedSecret) })
+                .ToListAsync(cancellationToken))
+            .ToLookup(r => r.TenantId, r => r.Route);
+
+        return tenants.ToDictionary(
+            t => t.Id,
+            t => new TenantConfig(t.Id, t.Name, t.IsActive, t.ApiKeyHash, t.WebhookUrl, routes[t.Id].ToList()));
+    }
+
     internal static string Serialize(TenantConfig config) => JsonSerializer.Serialize(config, Json);
 
     private async Task<Guid?> FindTenantIdAsync(System.Linq.Expressions.Expression<Func<Entities.Tenant, bool>> predicate, CancellationToken cancellationToken)

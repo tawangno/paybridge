@@ -39,63 +39,95 @@ public sealed class CacheConsistencyChecker(
             return new ConsistencyReport(false, 0, 0, []);
         }
 
-        var differences = new List<CacheDifference>();
+        // 1. Collect the cached keys and their values (Redis).
+        var entries = new List<(string Key, string Value)>();
         var cached = 0;
-        await using var read = await readContexts.CreateDbContextAsync(cancellationToken);
-        var tenants = await read.Tenants.CountAsync(cancellationToken);
-
         foreach (var server in servers.Where(s => s.IsConnected && !s.IsReplica))
         {
-            await foreach (var key in server.KeysAsync(pattern: "pb:*"))
+            await foreach (var key in server.KeysAsync(db.Database, "pb:*"))
             {
                 cached++;
-                var name = key.ToString();
                 string? value;
                 using (PlatformTelemetry.StartRedis("GET"))
                 {
                     value = await db.StringGetAsync(key);
                 }
 
-                if (value is null)
+                if (value is not null) // null: expired between scan and read
                 {
-                    continue; // expired between scan and read
+                    entries.Add((key.ToString(), value));
                 }
+            }
+        }
 
-                if (name.StartsWith("pb:tenant:", StringComparison.Ordinal) && name.EndsWith(":config", StringComparison.Ordinal))
+        // 2. Load the matching database state in bulk (a few queries instead of one or two per key).
+        var configIds = entries.Select(e => ConfigTenantId(e.Key)).OfType<Guid>().ToHashSet();
+        var apiKeyHashes = entries.Where(e => e.Key.StartsWith(ApiKeyPrefix, StringComparison.Ordinal)).Select(e => e.Key[ApiKeyPrefix.Length..]).ToList();
+        var merchants = entries.Where(e => e.Key.StartsWith(MerchantPrefix, StringComparison.Ordinal))
+            .Select(e => e.Key[MerchantPrefix.Length..].Split(':', 2))
+            .Where(p => p.Length == 2)
+            .ToLookup(p => p[0], p => p[1]);
+
+        await using var read = await readContexts.CreateDbContextAsync(cancellationToken);
+        var tenants = await read.Tenants.CountAsync(cancellationToken);
+        var configs = await cache.LoadManyFromDatabaseAsync(configIds, cancellationToken);
+        var tenantByApiKey = await read.Tenants.Where(t => apiKeyHashes.Contains(t.ApiKeyHash))
+            .ToDictionaryAsync(t => t.ApiKeyHash, t => t.Id, StringComparer.Ordinal, cancellationToken);
+        var tenantByMerchant = new Dictionary<string, Guid>(StringComparer.Ordinal);
+        foreach (var provider in merchants)
+        {
+            var ids = provider.ToList();
+            foreach (var account in await read.ProviderAccounts.Where(a => a.Provider == provider.Key && ids.Contains(a.MerchantId))
+                         .Select(a => new { a.MerchantId, a.TenantId }).ToListAsync(cancellationToken))
+            {
+                tenantByMerchant[provider.Key + ":" + account.MerchantId] = account.TenantId;
+            }
+        }
+
+        // 3. Compare.
+        var differences = new List<CacheDifference>();
+        foreach (var (name, value) in entries)
+        {
+            if (ConfigTenantId(name) is { } tenantId)
+            {
+                if (!configs.TryGetValue(tenantId, out var fresh))
                 {
-                    var tenantId = Guid.ParseExact(name["pb:tenant:".Length..^":config".Length], "N");
-                    var fresh = await cache.LoadFromDatabaseAsync(tenantId, cancellationToken);
-                    if (fresh is null)
-                    {
-                        differences.Add(new CacheDifference(name, "ORPHAN", "Tenant no longer exists."));
-                    }
-                    else if (TenantConfigCache.Serialize(fresh) != value)
-                    {
-                        differences.Add(new CacheDifference(name, "STALE", "Cached config differs from the database."));
-                    }
+                    differences.Add(new CacheDifference(name, "ORPHAN", "Tenant no longer exists."));
                 }
-                else if (name.StartsWith("pb:apikey:", StringComparison.Ordinal))
+                else if (TenantConfigCache.Serialize(fresh) != value)
                 {
-                    var hash = name["pb:apikey:".Length..];
-                    var actual = await read.Tenants.Where(t => t.ApiKeyHash == hash).Select(t => (Guid?)t.Id).SingleOrDefaultAsync(cancellationToken);
-                    if (actual?.ToString("N") != value)
-                    {
-                        differences.Add(new CacheDifference(name, "BAD_INDEX", "API key index does not match the database."));
-                    }
+                    differences.Add(new CacheDifference(name, "STALE", "Cached config differs from the database."));
                 }
-                else if (name.StartsWith("pb:merchant:", StringComparison.Ordinal))
+            }
+            else if (name.StartsWith(ApiKeyPrefix, StringComparison.Ordinal))
+            {
+                var actual = tenantByApiKey.TryGetValue(name[ApiKeyPrefix.Length..], out var id) ? id.ToString("N") : null;
+                if (actual != value)
                 {
-                    var parts = name["pb:merchant:".Length..].Split(':', 2);
-                    var actual = await read.ProviderAccounts.Where(a => a.Provider == parts[0] && a.MerchantId == parts[1])
-                        .Select(a => (Guid?)a.TenantId).SingleOrDefaultAsync(cancellationToken);
-                    if (actual?.ToString("N") != value)
-                    {
-                        differences.Add(new CacheDifference(name, "BAD_INDEX", "Merchant index does not match the database."));
-                    }
+                    differences.Add(new CacheDifference(name, "BAD_INDEX", "API key index does not match the database."));
+                }
+            }
+            else if (name.StartsWith(MerchantPrefix, StringComparison.Ordinal))
+            {
+                var actual = tenantByMerchant.TryGetValue(name[MerchantPrefix.Length..], out var id) ? id.ToString("N") : null;
+                if (actual != value)
+                {
+                    differences.Add(new CacheDifference(name, "BAD_INDEX", "Merchant index does not match the database."));
                 }
             }
         }
 
         return new ConsistencyReport(true, tenants, cached, differences);
     }
+
+    private const string ConfigPrefix = "pb:tenant:";
+    private const string ConfigSuffix = ":config";
+    private const string ApiKeyPrefix = "pb:apikey:";
+    private const string MerchantPrefix = "pb:merchant:";
+
+    private static Guid? ConfigTenantId(string key) =>
+        key.StartsWith(ConfigPrefix, StringComparison.Ordinal) && key.EndsWith(ConfigSuffix, StringComparison.Ordinal)
+        && Guid.TryParseExact(key[ConfigPrefix.Length..^ConfigSuffix.Length], "N", out var id)
+            ? id
+            : null;
 }
