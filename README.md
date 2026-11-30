@@ -87,7 +87,7 @@ sequenceDiagram
     API->>DB: verify → Succeeded + ledger entry + outbox message (one transaction)
     W->>DB: claim outbox (FOR UPDATE SKIP LOCKED)
     W->>T: signed webhook (retry with backoff, 8 attempts)
-    Note over W,P: no callback? the poller asks the provider by reference;<br/>Pending for too long and unknown to the provider → Expired
+    Note over W,P: no callback? the poller asks the provider by reference,<br/>Pending for too long and unknown to the provider → Expired
 ```
 
 ## Features
