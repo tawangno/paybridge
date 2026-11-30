@@ -19,6 +19,10 @@ public sealed class MockPayBProvider(MockPayBApiClient apiClient, MockPayBCallba
         ProviderCredentials credentials, PayoutRequest request, CancellationToken cancellationToken = default) =>
         apiClient.CreatePayoutAsync(credentials, request, cancellationToken);
 
+    public Task<GatewayResult<ProviderTransaction>> GetPayoutAsync(
+        ProviderCredentials credentials, string reference, CancellationToken cancellationToken = default) =>
+        apiClient.GetPayoutAsync(credentials, reference, cancellationToken);
+
     public CallbackVerification VerifyCallback(ProviderCredentials credentials, ProviderCallback callback) =>
         callbackVerifier.Verify(credentials, callback);
 

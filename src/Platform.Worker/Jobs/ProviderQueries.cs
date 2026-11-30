@@ -5,7 +5,7 @@ using Platform.Core.Services;
 namespace Platform.Worker.Jobs;
 
 /// <summary>
-/// Asks the provider about an existing payment — by reference only. The worker never creates anything at a
+/// Asks the provider about an existing payment or payout — by reference only. The worker never creates anything at a
 /// provider: AcceptedButIncomplete and Timeout outcomes are always resolved by querying the original reference.
 /// </summary>
 public sealed class ProviderQueries(IPaymentProviderRegistry providers, ProviderAccountService accounts)
@@ -27,7 +27,10 @@ public sealed class ProviderQueries(IPaymentProviderRegistry providers, Provider
             return null;
         }
 
-        return await provider.GetPaymentAsync(new ProviderCredentials(account.MerchantId, account.Secret), payment.Reference, cancellationToken);
+        var credentials = new ProviderCredentials(account.MerchantId, account.Secret);
+        return payment.Kind == MoneyKind.Payout
+            ? await provider.GetPayoutAsync(credentials, payment.Reference, cancellationToken)
+            : await provider.GetPaymentAsync(credentials, payment.Reference, cancellationToken);
     }
 
     public static bool IsNotFound(GatewayResult<ProviderTransaction>? result) =>

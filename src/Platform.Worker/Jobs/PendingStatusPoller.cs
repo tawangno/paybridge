@@ -3,7 +3,7 @@ using Platform.Core.Services;
 
 namespace Platform.Worker.Jobs;
 
-/// <summary>Every minute: payments Pending for 5+ minutes are queried at the provider and updated idempotently.</summary>
+/// <summary>Every minute: payments and payouts Pending for 5+ minutes are queried at the provider and updated idempotently.</summary>
 public sealed partial class PendingStatusPoller(
     WorkClaims claims,
     ProviderQueries queries,
@@ -18,30 +18,33 @@ public sealed partial class PendingStatusPoller(
 
     public override async Task RunOnceAsync(CancellationToken cancellationToken)
     {
-        var batch = await claims.ClaimPendingPaymentsAsync(Settings.PendingAge, Settings.BatchSize, Settings.Lease, cancellationToken);
-        var changed = 0;
-
-        foreach (var payment in batch)
+        foreach (var kind in (MoneyKind[])[MoneyKind.Payment, MoneyKind.Payout])
         {
-            var update = ProviderQueries.ToUpdate(await queries.QueryAsync(payment, cancellationToken));
-            if (update is null)
+            var batch = await claims.ClaimPendingAsync(kind, Settings.PendingAge, Settings.BatchSize, Settings.Lease, cancellationToken);
+            var changed = 0;
+
+            foreach (var item in batch)
             {
-                continue; // unknown, not found or provider unavailable: try again after the lease
+                var update = ProviderQueries.ToUpdate(await queries.QueryAsync(item, cancellationToken));
+                if (update is null)
+                {
+                    continue; // unknown, not found or provider unavailable: try again after the lease
+                }
+
+                var result = await transactions.ApplyAsync(kind, item.TenantId, item.Reference, update, cancellationToken);
+                if (result.Outcome == ApplyOutcome.Changed)
+                {
+                    changed++;
+                }
             }
 
-            var result = await transactions.ApplyAsync(MoneyKind.Payment, payment.TenantId, payment.Reference, update, cancellationToken);
-            if (result.Outcome == ApplyOutcome.Changed)
+            if (batch.Count > 0)
             {
-                changed++;
+                LogRun(logger, batch.Count, kind, changed);
             }
-        }
-
-        if (batch.Count > 0)
-        {
-            LogRun(logger, batch.Count, changed);
         }
     }
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "Poller checked {Checked} pending payments, {Changed} changed")]
-    private static partial void LogRun(ILogger logger, int @checked, int changed);
+    [LoggerMessage(Level = LogLevel.Information, Message = "Poller checked {Checked} pending {Kind} rows, {Changed} changed")]
+    private static partial void LogRun(ILogger logger, int @checked, MoneyKind kind, int changed);
 }

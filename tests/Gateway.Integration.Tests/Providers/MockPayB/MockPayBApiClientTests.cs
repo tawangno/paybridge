@@ -214,6 +214,24 @@ public class MockPayBApiClientTests
     }
 
     [Fact]
+    public async Task Get_payout_queries_the_payouts_path_with_the_same_signature()
+    {
+        var handler = SignedStub(Message(b =>
+        {
+            b["status"] = "SUCCESS";
+            b["type"] = "payout";
+        }));
+
+        var result = await Client(handler).GetPayoutAsync(TestData.Credentials, "REF-0001");
+
+        result.Data!.Status.Should().Be(ProviderTransactionStatus.Succeeded);
+        var request = handler.Requests.Single();
+        request.Uri.PathAndQuery.Should().Be("/mockpay-b/payouts/REF-0001?merchantId=M001");
+        request.Headers["X-Signature"].Should().Be(
+            MockPayBSigner.SignCanonical(Encoding.UTF8.GetBytes("""{"merchantId":"M001","reference":"REF-0001"}"""), TestData.Secret));
+    }
+
+    [Fact]
     public async Task Logs_never_contain_secret_signature_or_body()
     {
         var handler = SignedStub(Message());

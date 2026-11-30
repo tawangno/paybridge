@@ -5,7 +5,10 @@ using Platform.Core.Entities;
 
 namespace Platform.Core.Services;
 
-public sealed record ClaimedPayment(Guid Id, Guid TenantId, string Reference, string Provider, decimal Amount, string Currency, DateTimeOffset CreatedAt);
+/// <summary>A leased payment or payout (<see cref="Kind"/>) to check at its provider.</summary>
+public sealed record ClaimedPayment(
+    Guid Id, Guid TenantId, string Reference, string Provider, decimal Amount, string Currency, DateTimeOffset CreatedAt,
+    MoneyKind Kind = MoneyKind.Payment);
 
 /// <summary>
 /// Hands out work to competing workers. Rows are selected with <c>FOR UPDATE SKIP LOCKED</c> and leased by
@@ -14,23 +17,42 @@ public sealed record ClaimedPayment(Guid Id, Guid TenantId, string Reference, st
 /// </summary>
 public sealed class WorkClaims(IDbContextFactory<AppDbContext> contexts, TimeProvider clock)
 {
-    public async Task<IReadOnlyList<ClaimedPayment>> ClaimPendingPaymentsAsync(
-        TimeSpan minimumAge, int batchSize, TimeSpan lease, CancellationToken cancellationToken)
-    {
-        var rows = await ClaimAsync(
-            (db, now) => db.Payments.FromSql($"""
-                SELECT *, xmin FROM payments
-                WHERE "Status" = 'Pending'
-                  AND "CreatedAt" <= {now - minimumAge}
-                  AND ("NextCheckAt" IS NULL OR "NextCheckAt" <= {now})
-                ORDER BY "CreatedAt"
-                LIMIT {batchSize}
-                FOR UPDATE SKIP LOCKED
-                """),
-            (row, now) => row.NextCheckAt = now + lease,
-            cancellationToken);
+    public Task<IReadOnlyList<ClaimedPayment>> ClaimPendingPaymentsAsync(
+        TimeSpan minimumAge, int batchSize, TimeSpan lease, CancellationToken cancellationToken) =>
+        ClaimPendingAsync(MoneyKind.Payment, minimumAge, batchSize, lease, cancellationToken);
 
-        return rows.Select(p => new ClaimedPayment(p.Id, p.TenantId, p.Reference, p.Provider, p.Amount, p.Currency, p.CreatedAt)).ToList();
+    /// <summary>Leases payments or payouts that have been Pending for at least <paramref name="minimumAge"/>.</summary>
+    public async Task<IReadOnlyList<ClaimedPayment>> ClaimPendingAsync(
+        MoneyKind kind, TimeSpan minimumAge, int batchSize, TimeSpan lease, CancellationToken cancellationToken)
+    {
+        // Same query for both tables; table names cannot be parameters, hence two literal statements.
+        List<MoneyTransaction> rows = kind == MoneyKind.Payment
+            ? [.. await ClaimAsync(
+                (db, now) => db.Payments.FromSql($"""
+                    SELECT *, xmin FROM payments
+                    WHERE "Status" = 'Pending'
+                      AND "CreatedAt" <= {now - minimumAge}
+                      AND ("NextCheckAt" IS NULL OR "NextCheckAt" <= {now})
+                    ORDER BY "CreatedAt"
+                    LIMIT {batchSize}
+                    FOR UPDATE SKIP LOCKED
+                    """),
+                (row, now) => row.NextCheckAt = now + lease,
+                cancellationToken)]
+            : [.. await ClaimAsync(
+                (db, now) => db.Payouts.FromSql($"""
+                    SELECT *, xmin FROM payouts
+                    WHERE "Status" = 'Pending'
+                      AND "CreatedAt" <= {now - minimumAge}
+                      AND ("NextCheckAt" IS NULL OR "NextCheckAt" <= {now})
+                    ORDER BY "CreatedAt"
+                    LIMIT {batchSize}
+                    FOR UPDATE SKIP LOCKED
+                    """),
+                (row, now) => row.NextCheckAt = now + lease,
+                cancellationToken)];
+
+        return rows.Select(p => new ClaimedPayment(p.Id, p.TenantId, p.Reference, p.Provider, p.Amount, p.Currency, p.CreatedAt, kind)).ToList();
     }
 
     public Task<List<OutboxMessage>> ClaimOutboxAsync(int batchSize, TimeSpan lease, CancellationToken cancellationToken) =>

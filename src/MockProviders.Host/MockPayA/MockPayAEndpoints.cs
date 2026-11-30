@@ -24,8 +24,18 @@ public static class MockPayAEndpoints
                 string reference,
                 [FromQuery] string? merchantId,
                 [FromQuery] string? sign,
-                MockPayAHandler handler) => handler.Get(reference, merchantId, sign))
+                MockPayAHandler handler) => handler.Get(TransactionKind.Payment, reference, merchantId, sign))
             .WithSummary("Query a payment; sign covers merchantId and reference")
+            .Produces<MockPayAResponse>()
+            .Produces<ProviderError>(StatusCodes.Status401Unauthorized)
+            .Produces<ProviderError>(StatusCodes.Status404NotFound);
+
+        group.MapGet("/payouts/{reference}", (
+                string reference,
+                [FromQuery] string? merchantId,
+                [FromQuery] string? sign,
+                MockPayAHandler handler) => handler.Get(TransactionKind.Payout, reference, merchantId, sign))
+            .WithSummary("Query a payout; sign covers merchantId and reference")
             .Produces<MockPayAResponse>()
             .Produces<ProviderError>(StatusCodes.Status401Unauthorized)
             .Produces<ProviderError>(StatusCodes.Status404NotFound);

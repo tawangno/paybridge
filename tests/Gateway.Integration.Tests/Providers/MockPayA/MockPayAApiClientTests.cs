@@ -301,6 +301,25 @@ public class MockPayAApiClientTests
     }
 
     [Fact]
+    public async Task Get_payout_queries_the_payouts_path_with_the_same_signature()
+    {
+        var handler = StubHttpMessageHandler.Returning(HttpStatusCode.OK, SignedResponse(b =>
+        {
+            b["status"] = "SUCCESS";
+            b["type"] = "payout";
+        }));
+
+        var result = await Client(handler).GetPayoutAsync(TestData.Credentials, "REF-0001");
+
+        result.Status.Should().Be(GatewayStatus.Success);
+        var request = handler.Requests.Single();
+        request.Method.Should().Be(HttpMethod.Get);
+        request.Uri.AbsolutePath.Should().Be("/mockpay-a/payouts/REF-0001");
+        ParseForm(request.Uri.Query.TrimStart('?'))["sign"].Should().Be(MockPayASigner.Sign(
+            [new("merchantId", "M001"), new("reference", "REF-0001")], TestData.Secret));
+    }
+
+    [Fact]
     public async Task Get_payment_not_found_is_rejected_with_not_found()
     {
         var handler = StubHttpMessageHandler.Returning(HttpStatusCode.NotFound, """{"code":"NOT_FOUND","message":"x"}""");

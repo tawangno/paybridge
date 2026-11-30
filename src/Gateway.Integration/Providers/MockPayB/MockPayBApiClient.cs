@@ -46,10 +46,18 @@ public sealed class MockPayBApiClient
         ProviderCredentials credentials, PayoutRequest request, CancellationToken cancellationToken = default) =>
         CreateAsync(credentials, request, TransactionKind.Payout, "payouts", cancellationToken);
 
-    public async Task<GatewayResult<ProviderTransaction>> GetPaymentAsync(
-        ProviderCredentials credentials, string reference, CancellationToken cancellationToken = default)
+    public Task<GatewayResult<ProviderTransaction>> GetPaymentAsync(
+        ProviderCredentials credentials, string reference, CancellationToken cancellationToken = default) =>
+        GetAsync(credentials, reference, TransactionKind.Payment, "payments", cancellationToken);
+
+    public Task<GatewayResult<ProviderTransaction>> GetPayoutAsync(
+        ProviderCredentials credentials, string reference, CancellationToken cancellationToken = default) =>
+        GetAsync(credentials, reference, TransactionKind.Payout, "payouts", cancellationToken);
+
+    private async Task<GatewayResult<ProviderTransaction>> GetAsync(
+        ProviderCredentials credentials, string reference, TransactionKind kind, string path, CancellationToken cancellationToken)
     {
-        const string operation = "GetPayment";
+        var operation = kind == TransactionKind.Payment ? "GetPayment" : "GetPayout";
         var error = RequestValidator.ValidateCredentials(credentials) ?? RequestValidator.ValidateReference(reference);
         if (error is not null)
         {
@@ -58,12 +66,12 @@ public sealed class MockPayBApiClient
 
         var canonical = Canonical(new MockPayBQuerySignature { MerchantId = credentials.MerchantId, Reference = reference });
         var uri = new Uri(
-            $"payments/{Uri.EscapeDataString(reference)}?{MockPayBFieldNames.MerchantId}={Uri.EscapeDataString(credentials.MerchantId)}",
+            $"{path}/{Uri.EscapeDataString(reference)}?{MockPayBFieldNames.MerchantId}={Uri.EscapeDataString(credentials.MerchantId)}",
             UriKind.Relative);
 
         using var request = new HttpRequestMessage(HttpMethod.Get, uri);
         request.Headers.Add(MockPayBFieldNames.SignatureHeader, MockPayBSigner.SignCanonical(canonical, credentials.Secret));
-        return await SendAsync(operation, request, credentials, reference, TransactionKind.Payment, cancellationToken);
+        return await SendAsync(operation, request, credentials, reference, kind, cancellationToken);
     }
 
     private async Task<GatewayResult<ProviderTransaction>> CreateAsync(

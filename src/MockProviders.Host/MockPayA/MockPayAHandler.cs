@@ -91,7 +91,7 @@ public sealed class MockPayAHandler(
             : Results.Json(MockPayAResponse.From(transaction, Simulation.IncludeTransactionId(mode)).Signed(Secret));
     }
 
-    public IResult Get(string reference, string? merchantId, string? sign)
+    public IResult Get(TransactionKind kind, string reference, string? merchantId, string? sign)
     {
         Dictionary<string, string?> fields = new(StringComparer.Ordinal)
         {
@@ -109,7 +109,7 @@ public sealed class MockPayAHandler(
             return ProviderErrors.Invalid("merchantId is required.");
         }
 
-        var transaction = store.Find(MockProviderHttp.MockPayA, TransactionKind.Payment, merchantId, reference);
+        var transaction = store.Find(MockProviderHttp.MockPayA, kind, merchantId, reference);
         return transaction is null
             ? ProviderErrors.Missing(reference)
             : Results.Json(MockPayAResponse.From(transaction, includeTransactionId: true).Signed(Secret));

@@ -21,6 +21,11 @@ public interface IPaymentProvider
         PayoutRequest request,
         CancellationToken cancellationToken = default);
 
+    Task<GatewayResult<ProviderTransaction>> GetPayoutAsync(
+        ProviderCredentials credentials,
+        string reference,
+        CancellationToken cancellationToken = default);
+
     /// <summary>Verifies signature (constant time) and merchant, then parses the callback.</summary>
     CallbackVerification VerifyCallback(ProviderCredentials credentials, ProviderCallback callback);
 

@@ -28,8 +28,19 @@ public static class MockPayBEndpoints
                 string reference,
                 [FromQuery] string? merchantId,
                 [FromHeader(Name = MockPayBSigner.HeaderName)] string? signature,
-                MockPayBHandler handler) => handler.Get(context, reference, merchantId, signature))
+                MockPayBHandler handler) => handler.Get(TransactionKind.Payment, context, reference, merchantId, signature))
             .WithSummary("Query a payment; X-Signature covers JCS of {\"merchantId\",\"reference\"}")
+            .Produces<MockPayBMessage>()
+            .Produces<ProviderError>(StatusCodes.Status401Unauthorized)
+            .Produces<ProviderError>(StatusCodes.Status404NotFound);
+
+        group.MapGet("/payouts/{reference}", (
+                HttpContext context,
+                string reference,
+                [FromQuery] string? merchantId,
+                [FromHeader(Name = MockPayBSigner.HeaderName)] string? signature,
+                MockPayBHandler handler) => handler.Get(TransactionKind.Payout, context, reference, merchantId, signature))
+            .WithSummary("Query a payout; X-Signature covers JCS of {\"merchantId\",\"reference\"}")
             .Produces<MockPayBMessage>()
             .Produces<ProviderError>(StatusCodes.Status401Unauthorized)
             .Produces<ProviderError>(StatusCodes.Status404NotFound);

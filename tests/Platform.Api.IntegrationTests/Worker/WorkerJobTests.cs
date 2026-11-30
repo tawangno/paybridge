@@ -93,6 +93,62 @@ public sealed class WorkerJobTests(ApiTestEnvironment env)
         (await LedgerCountAsync(payment.Id)).Should().Be(1);
     }
 
+    [Theory]
+    [InlineData("mockpay-a")]
+    [InlineData("mockpay-b")]
+    public async Task Poller_completes_a_payout_whose_callback_was_lost(string provider)
+    {
+        using var tenant = await env.CreateTenantAsync();
+        var reference = NewReference("LOSTPO");
+        env.DroppedReferences[reference] = true;
+        using (var response = await tenant.CreateAsync("/v1/payouts", Body(reference, provider)))
+        {
+            response.StatusCode.Should().Be(HttpStatusCode.Created);
+        }
+
+        await env.Mock.Callbacks.WaitForAsync(c => c.BodyText.Contains(reference, StringComparison.Ordinal));
+        var before = await env.WithDbAsync(db => db.Payouts.SingleAsync(p => p.TenantId == tenant.TenantId && p.Reference == reference));
+        before.Status.Should().Be(PaymentStatus.Pending);
+
+        await using var worker = new WorkerHarness(env, new ProviderCallCounter(), new WebhookReceiver());
+        await worker.Poller.RunOnceAsync(CancellationToken.None);
+        await worker.Poller.RunOnceAsync(CancellationToken.None);
+
+        var payout = await env.WithDbAsync(db => db.Payouts.SingleAsync(p => p.Id == before.Id));
+        payout.Status.Should().Be(PaymentStatus.Succeeded);
+        (await env.WithDbAsync(db => db.LedgerEntries.CountAsync(l => l.PayoutId == payout.Id))).Should().Be(1);
+    }
+
+    [Fact]
+    public async Task Expiry_expires_payouts_unknown_to_the_provider()
+    {
+        using var tenant = await env.CreateTenantAsync();
+        var reference = NewReference("GHOSTPO");
+        await env.WithDbAsync(db =>
+        {
+            db.Payouts.Add(new Payout
+            {
+                TenantId = tenant.TenantId,
+                Reference = reference,
+                Amount = 5m,
+                Currency = "THB",
+                Provider = "mockpay-b",
+                Status = PaymentStatus.Pending,
+                CreatedAt = DateTimeOffset.UtcNow.AddHours(-1),
+                UpdatedAt = DateTimeOffset.UtcNow.AddHours(-1),
+            });
+            return db.SaveChangesAsync();
+        });
+
+        await using var worker = new WorkerHarness(env, new ProviderCallCounter(), new WebhookReceiver());
+        await worker.Expiry.RunOnceAsync(CancellationToken.None);
+
+        var payout = await env.WithDbAsync(db => db.Payouts.SingleAsync(p => p.TenantId == tenant.TenantId && p.Reference == reference));
+        payout.Status.Should().Be(PaymentStatus.Expired);
+        payout.FailureCode.Should().Be("EXPIRED_NOT_FOUND_AT_PROVIDER");
+        (await env.WithDbAsync(db => db.LedgerEntries.CountAsync(l => l.PayoutId == payout.Id))).Should().Be(0);
+    }
+
     [Fact]
     public async Task Two_worker_instances_never_check_the_same_payment_twice()
     {

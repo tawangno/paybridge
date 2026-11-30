@@ -130,6 +130,27 @@ public sealed class GatewayAgainstMockHostTests(MockProvidersFactory factory) : 
 
     [Theory]
     [MemberData(nameof(Providers))]
+    public async Task Payouts_are_queried_separately_from_payments(string name)
+    {
+        var provider = Provider(name);
+        var credentials = Credentials(name);
+        var reference = NewReference();
+
+        var created = await provider.CreatePayoutAsync(credentials, new PayoutRequest(reference, 20.50m, "THB", CallbackUrl));
+        created.Status.Should().Be(GatewayStatus.Success);
+        await factory.Callbacks.WaitForAsync(c => c.BodyText.Contains(reference, StringComparison.Ordinal));
+
+        var payout = await provider.GetPayoutAsync(credentials, reference);
+        var asPayment = await provider.GetPaymentAsync(credentials, reference);
+
+        payout.Status.Should().Be(GatewayStatus.Success);
+        payout.Data!.Status.Should().Be(ProviderTransactionStatus.Succeeded);
+        payout.Data.Amount.Should().Be(20.50m);
+        asPayment.ErrorCode.Should().Be("NOT_FOUND", "a payout reference is not a payment");
+    }
+
+    [Theory]
+    [MemberData(nameof(Providers))]
     public async Task Unknown_reference_is_rejected_not_found(string name)
     {
         var result = await Provider(name).GetPaymentAsync(Credentials(name), "NO-SUCH-" + Guid.NewGuid().ToString("N")[..8]);

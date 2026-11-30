@@ -106,7 +106,7 @@ public sealed class MockPayBHandler(
             : Signed(context, MockPayBMessage.From(transaction, Simulation.IncludeTransactionId(mode)));
     }
 
-    public IResult Get(HttpContext context, string reference, string? merchantId, string? signature)
+    public IResult Get(TransactionKind kind, HttpContext context, string reference, string? merchantId, string? signature)
     {
         var (canonical, _) = MockPayBWire.Encode(new QuerySignature(merchantId ?? string.Empty, reference), Secret);
         if (!MockPayBSigner.VerifyCanonical(canonical, signature, Secret))
@@ -119,7 +119,7 @@ public sealed class MockPayBHandler(
             return ProviderErrors.Invalid("merchantId is required.");
         }
 
-        var transaction = store.Find(MockProviderHttp.MockPayB, TransactionKind.Payment, merchantId, reference);
+        var transaction = store.Find(MockProviderHttp.MockPayB, kind, merchantId, reference);
         return transaction is null
             ? ProviderErrors.Missing(reference)
             : Signed(context, MockPayBMessage.From(transaction, includeTransactionId: true));

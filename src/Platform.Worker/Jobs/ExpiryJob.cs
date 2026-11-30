@@ -5,7 +5,7 @@ using Platform.Core.Services;
 namespace Platform.Worker.Jobs;
 
 /// <summary>
-/// Payments Pending for 30+ minutes: if the provider confirms it has no such reference they become Expired;
+/// Payments and payouts Pending for 30+ minutes: if the provider confirms it has no such reference they become Expired;
 /// if the provider does know them, the provider's status is applied instead.
 /// </summary>
 public sealed partial class ExpiryJob(
@@ -24,25 +24,27 @@ public sealed partial class ExpiryJob(
 
     public override async Task RunOnceAsync(CancellationToken cancellationToken)
     {
-        var batch = await claims.ClaimPendingPaymentsAsync(Settings.PendingAge, Settings.BatchSize, Settings.Lease, cancellationToken);
         var expired = 0;
-
-        foreach (var payment in batch)
+        foreach (var kind in (MoneyKind[])[MoneyKind.Payment, MoneyKind.Payout])
         {
-            var result = await queries.QueryAsync(payment, cancellationToken);
-            ProviderUpdate? update = ProviderQueries.IsNotFound(result)
-                ? new ProviderUpdate(PaymentStatus.Expired, FailureCode: ExpiredCode)
-                : ProviderQueries.ToUpdate(result);
-
-            if (update is null)
+            var batch = await claims.ClaimPendingAsync(kind, Settings.PendingAge, Settings.BatchSize, Settings.Lease, cancellationToken);
+            foreach (var item in batch)
             {
-                continue; // provider unavailable: never expire on uncertainty
-            }
+                var result = await queries.QueryAsync(item, cancellationToken);
+                ProviderUpdate? update = ProviderQueries.IsNotFound(result)
+                    ? new ProviderUpdate(PaymentStatus.Expired, FailureCode: ExpiredCode)
+                    : ProviderQueries.ToUpdate(result);
 
-            var applied = await transactions.ApplyAsync(MoneyKind.Payment, payment.TenantId, payment.Reference, update, cancellationToken);
-            if (applied.Outcome == ApplyOutcome.Changed && update.TargetStatus == PaymentStatus.Expired)
-            {
-                expired++;
+                if (update is null)
+                {
+                    continue; // provider unavailable: never expire on uncertainty
+                }
+
+                var applied = await transactions.ApplyAsync(kind, item.TenantId, item.Reference, update, cancellationToken);
+                if (applied.Outcome == ApplyOutcome.Changed && update.TargetStatus == PaymentStatus.Expired)
+                {
+                    expired++;
+                }
             }
         }
 
@@ -52,6 +54,6 @@ public sealed partial class ExpiryJob(
         }
     }
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "Expiry job expired {Count} payments unknown to their provider")]
+    [LoggerMessage(Level = LogLevel.Information, Message = "Expiry job expired {Count} payments/payouts unknown to their provider")]
     private static partial void LogExpired(ILogger logger, int count);
 }
