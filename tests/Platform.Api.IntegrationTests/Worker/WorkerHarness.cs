@@ -90,6 +90,8 @@ public sealed class WorkerHarness : IAsyncDisposable
 
     public OutboxDispatcher Outbox => _services.GetRequiredService<OutboxDispatcher>();
 
+    public DashboardRefreshJob Dashboard => _services.GetRequiredService<DashboardRefreshJob>();
+
     public ValueTask DisposeAsync() => _services.DisposeAsync();
 
     private sealed class CountingHandler(HttpMessageHandler inner, ProviderCallCounter counter) : DelegatingHandler(inner)

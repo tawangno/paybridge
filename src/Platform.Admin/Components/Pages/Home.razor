@@ -1,7 +1,54 @@
 ﻿@page "/"
+@attribute [Authorize(Policy = AdminRoles.CanView)]
+@inject AdminOperations Operations
+@inject IStringLocalizer<SharedResource> L
 
-<PageTitle>Home</PageTitle>
+<PageTitle>@L["Dashboard.Title"] · PayBridge</PageTitle>
 
-<h1>Hello, world!</h1>
+<h1>@L["Dashboard.Title"]</h1>
+<p class="muted">@L["Dashboard.Subtitle"]</p>
 
-Welcome to your new app.
+@if (totals is null)
+{
+    <p>@L["Common.Loading"]</p>
+}
+else if (totals.Count == 0)
+{
+    <div class="empty-state"><p>@L["Dashboard.Empty"]</p></div>
+}
+else
+{
+    <div class="tiles">
+        <div class="tile"><span>@L["Dashboard.Payments"]</span><strong>@totals.Sum(t => t.Count).ToString("N0")</strong></div>
+        <div class="tile"><span>@L["Dashboard.Succeeded"]</span><strong>@totals.Where(t => t.Status == "Succeeded").Sum(t => t.Amount).ToString("N2")</strong></div>
+        <div class="tile"><span>@L["Dashboard.Pending"]</span><strong>@totals.Where(t => t.Status == "Pending").Sum(t => t.Count).ToString("N0")</strong></div>
+    </div>
+
+    <table>
+        <thead>
+            <tr><th>@L["Common.Day"]</th><th>@L["Common.Provider"]</th><th>@L["Common.Status"]</th><th class="num">@L["Common.Count"]</th><th class="num">@L["Common.Amount"]</th></tr>
+        </thead>
+        <tbody>
+            @foreach (var row in totals)
+            {
+                <tr>
+                    <td>@row.Day.ToString("yyyy-MM-dd")</td>
+                    <td>@row.Provider</td>
+                    <td><span class="status @row.Status.ToLowerInvariant()">@row.Status</span></td>
+                    <td class="num">@row.Count.ToString("N0")</td>
+                    <td class="num">@row.Amount.ToString("N2")</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private IReadOnlyList<DailyTotal>? totals;
+
+    [CascadingParameter]
+    private Task<AuthenticationState> Auth { get; set; } = default!;
+
+    protected override async Task OnInitializedAsync() =>
+        totals = await Operations.DailyTotalsAsync((await Auth).User, 14);
+}

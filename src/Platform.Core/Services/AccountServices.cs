@@ -11,6 +11,9 @@ public sealed record ResolvedProviderAccount(Guid TenantId, string Provider, str
     public override string ToString() => $"ResolvedProviderAccount {{ TenantId = {TenantId}, Provider = {Provider}, MerchantId = {MerchantId}, Secret = *** }}";
 }
 
+/// <summary>Non-secret account fields, used for audit "old values".</summary>
+public sealed record ProviderAccountState(string MerchantId, bool IsEnabled);
+
 /// <summary>Provider accounts: reads through <see cref="TenantConfigCache"/>, writes invalidate it after commit.</summary>
 public sealed class ProviderAccountService(
     IDbContextFactory<AppDbContext> writeContexts,
@@ -58,6 +61,52 @@ public sealed class ProviderAccountService(
         }
 
         await cache.InvalidateAsync(tenantId, MerchantKeys(provider, merchantId, previousMerchant));
+    }
+
+    /// <summary>
+    /// Admin edit: a blank <paramref name="newSecret"/> keeps the stored secret (required only for a new
+    /// account). Returns the previous state for auditing, or null when the account was created.
+    /// </summary>
+    public async Task<ProviderAccountState?> SaveAsync(
+        Guid tenantId, string provider, string merchantId, string? newSecret, bool enabled, CancellationToken cancellationToken)
+    {
+        ProviderAccountState? previous;
+        await using (var db = await writeContexts.CreateDbContextAsync(cancellationToken))
+        {
+            var account = await db.ProviderAccounts.SingleOrDefaultAsync(a => a.TenantId == tenantId && a.Provider == provider, cancellationToken);
+            if (account is null)
+            {
+                if (string.IsNullOrWhiteSpace(newSecret))
+                {
+                    throw new ArgumentException("A secret is required for a new provider account.", nameof(newSecret));
+                }
+
+                previous = null;
+                db.ProviderAccounts.Add(new ProviderAccount
+                {
+                    TenantId = tenantId,
+                    Provider = provider,
+                    MerchantId = merchantId,
+                    EncryptedSecret = protector.Protect(newSecret),
+                    IsEnabled = enabled,
+                });
+            }
+            else
+            {
+                previous = new ProviderAccountState(account.MerchantId, account.IsEnabled);
+                account.MerchantId = merchantId;
+                account.IsEnabled = enabled;
+                if (!string.IsNullOrWhiteSpace(newSecret))
+                {
+                    account.EncryptedSecret = protector.Protect(newSecret);
+                }
+            }
+
+            await db.SaveChangesAsync(cancellationToken);
+        }
+
+        await cache.InvalidateAsync(tenantId, MerchantKeys(provider, merchantId, previous?.MerchantId));
+        return previous;
     }
 
     /// <summary>Feature toggle for a tenant's provider channel.</summary>
@@ -138,21 +187,41 @@ public sealed class TenantService(
         return apiKey;
     }
 
-    /// <summary>Sets (or clears, with nulls) the tenant's webhook endpoint; the secret is encrypted.</summary>
+    /// <summary>
+    /// Sets (or clears, with a null url) the tenant's webhook endpoint. A blank secret keeps the stored one,
+    /// which must then exist. The secret is encrypted.
+    /// </summary>
     public async Task SetWebhookAsync(Guid tenantId, Uri? url, string? secret, SecretProtector protector, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(protector);
-        if (url is not null && (string.IsNullOrEmpty(secret) || !url.IsAbsoluteUri))
+        if (url is not null && !url.IsAbsoluteUri)
         {
-            throw new ArgumentException("An absolute webhook URL needs a secret.", nameof(secret));
+            throw new ArgumentException("The webhook URL must be absolute.", nameof(url));
         }
 
         await using (var db = await writeContexts.CreateDbContextAsync(cancellationToken))
         {
-            await db.Tenants.Where(t => t.Id == tenantId).ExecuteUpdateAsync(
-                s => s.SetProperty(t => t.WebhookUrl, url == null ? null : url.AbsoluteUri)
-                    .SetProperty(t => t.EncryptedWebhookSecret, secret == null ? null : protector.Protect(secret)),
-                cancellationToken);
+            var tenant = await db.Tenants.SingleAsync(t => t.Id == tenantId, cancellationToken);
+            if (url is null)
+            {
+                tenant.WebhookUrl = null;
+                tenant.EncryptedWebhookSecret = null;
+            }
+            else
+            {
+                if (string.IsNullOrEmpty(secret) && tenant.EncryptedWebhookSecret is null)
+                {
+                    throw new ArgumentException("A webhook URL needs a secret.", nameof(secret));
+                }
+
+                tenant.WebhookUrl = url.AbsoluteUri;
+                if (!string.IsNullOrEmpty(secret))
+                {
+                    tenant.EncryptedWebhookSecret = protector.Protect(secret);
+                }
+            }
+
+            await db.SaveChangesAsync(cancellationToken);
         }
 
         await cache.InvalidateAsync(tenantId);

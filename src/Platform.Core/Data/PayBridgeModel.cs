@@ -94,6 +94,31 @@ internal static class PayBridgeModel
             e.HasIndex(x => new { x.TenantId, x.RunAt });
         });
 
+        model.Entity<AuditLog>(e =>
+        {
+            e.ToTable("audit_logs");
+            e.Property(x => x.Id).UseIdentityAlwaysColumn();
+            e.Property(x => x.UserName).HasMaxLength(256);
+            e.Property(x => x.Action).HasMaxLength(64);
+            e.Property(x => x.EntityType).HasMaxLength(64);
+            e.Property(x => x.EntityId).HasMaxLength(64);
+            e.Property(x => x.OldValues).HasColumnType("text");
+            e.Property(x => x.NewValues).HasColumnType("text");
+            e.HasIndex(x => x.At);
+        });
+
+        model.Entity<DailyPaymentSummary>(e =>
+        {
+            e.HasNoKey();
+            e.ToView("daily_payment_summary");
+            e.Property(x => x.Day).HasColumnName("day");
+            e.Property(x => x.TenantId).HasColumnName("tenant_id");
+            e.Property(x => x.Provider).HasColumnName("provider");
+            e.Property(x => x.Status).HasColumnName("status");
+            e.Property(x => x.PaymentCount).HasColumnName("payment_count");
+            e.Property(x => x.TotalAmount).HasColumnName("total_amount").HasPrecision(18, 2);
+        });
+
         model.Entity<DataProtectionKey>().ToTable("data_protection_keys");
     }
 

@@ -275,6 +275,26 @@ public sealed class WorkerJobTests(ApiTestEnvironment env)
     }
 
     [Fact]
+    public async Task Dashboard_refresh_updates_the_daily_summary_view()
+    {
+        using var tenant = await env.CreateTenantAsync();
+        var reference = NewReference("DASH");
+        using (var created = await tenant.CreateAsync("/v1/payments", Body(reference)))
+        {
+            created.StatusCode.Should().Be(HttpStatusCode.Created);
+        }
+
+        await WaitForAsync(async () => (await PaymentAsync(tenant.TenantId, reference)).Status == PaymentStatus.Succeeded);
+        await using var worker = new WorkerHarness(env, new ProviderCallCounter(), new WebhookReceiver());
+        await worker.Dashboard.RunOnceAsync(CancellationToken.None);
+
+        var rows = await env.WithDbAsync(db => db.Database
+            .SqlQuery<long>($"SELECT payment_count AS \"Value\" FROM daily_payment_summary WHERE tenant_id = {tenant.TenantId} AND status = 'Succeeded'")
+            .ToListAsync());
+        rows.Should().ContainSingle().Which.Should().Be(1);
+    }
+
+    [Fact]
     public void Backoff_doubles_per_attempt()
     {
         var delays = Enumerable.Range(1, 8).Select(a => Webhooks.Backoff(TimeSpan.FromSeconds(30), a)).ToList();

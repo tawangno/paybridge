@@ -21,6 +21,7 @@ public static class ServiceCollectionExtensions
         AddJob<ExpiryJob>(services);
         AddJob<ReconciliationJob>(services);
         AddJob<OutboxDispatcher>(services);
+        AddJob<DashboardRefreshJob>(services);
 
         return services;
     }

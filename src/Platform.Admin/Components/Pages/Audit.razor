@@ -1,0 +1,45 @@
+@page "/audit"
+@attribute [Authorize(Policy = AdminRoles.CanView)]
+@inject AdminOperations Operations
+@inject IStringLocalizer<SharedResource> L
+
+<PageTitle>@L["Audit.Title"] · PayBridge</PageTitle>
+
+<h1>@L["Audit.Title"]</h1>
+
+@if (rows is null)
+{
+    <p>@L["Common.Loading"]</p>
+}
+else if (rows.Count == 0)
+{
+    <div class="empty-state"><p>@L["Audit.Empty"]</p></div>
+}
+else
+{
+    <table>
+        <thead><tr><th>@L["Audit.At"]</th><th>@L["Audit.User"]</th><th>@L["Audit.Action"]</th><th>@L["Audit.Entity"]</th><th>@L["Audit.Old"]</th><th>@L["Audit.New"]</th></tr></thead>
+        <tbody>
+            @foreach (var row in rows)
+            {
+                <tr>
+                    <td>@row.At.ToString("yyyy-MM-dd HH:mm:ss")</td>
+                    <td>@row.UserName</td>
+                    <td><code>@row.Action</code></td>
+                    <td>@row.EntityType <small>@row.EntityId</small></td>
+                    <td><code class="body">@row.OldValues</code></td>
+                    <td><code class="body">@row.NewValues</code></td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private IReadOnlyList<AuditRow>? rows;
+
+    [CascadingParameter]
+    private Task<AuthenticationState> Auth { get; set; } = default!;
+
+    protected override async Task OnInitializedAsync() => rows = await Operations.AuditAsync((await Auth).User, 200);
+}

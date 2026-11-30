@@ -1,0 +1,69 @@
+@page "/account/login"
+@attribute [AllowAnonymous]
+@attribute [ExcludeFromInteractiveRouting]
+@using System.ComponentModel.DataAnnotations
+@using Microsoft.AspNetCore.Identity
+@inject SignInManager<IdentityUser> SignIn
+@inject NavigationManager Navigation
+@inject IStringLocalizer<SharedResource> L
+
+<PageTitle>@L["Login.Title"] · PayBridge</PageTitle>
+
+<div class="login">
+    <h1>PayBridge Admin</h1>
+
+    @if (error is not null)
+    {
+        <p class="alert error" role="alert">@error</p>
+    }
+
+    <EditForm Model="Input!" method="post" OnValidSubmit="LoginAsync" FormName="login">
+        <DataAnnotationsValidator />
+        <label>
+            @L["Login.Email"]
+            <InputText @bind-Value="Input!.Email" autocomplete="username" />
+        </label>
+        <label>
+            @L["Login.Password"]
+            <InputText type="password" @bind-Value="Input!.Password" autocomplete="current-password" />
+        </label>
+        <ValidationSummary />
+        <button type="submit" class="primary">@L["Login.Submit"]</button>
+    </EditForm>
+</div>
+
+@code {
+    private string? error;
+
+    [SupplyParameterFromForm]
+    private LoginModel? Input { get; set; }
+
+    protected override void OnInitialized() => Input ??= new LoginModel();
+
+    [SupplyParameterFromQuery]
+    private string? ReturnUrl { get; set; }
+
+    private async Task LoginAsync()
+    {
+        var result = await SignIn.PasswordSignInAsync(Input!.Email, Input.Password, isPersistent: false, lockoutOnFailure: true);
+        if (result.Succeeded)
+        {
+            var target = string.IsNullOrEmpty(ReturnUrl) || ReturnUrl.StartsWith("//", StringComparison.Ordinal) || ReturnUrl.Contains("://", StringComparison.Ordinal)
+                ? "/"
+                : "/" + ReturnUrl.TrimStart('/');
+            Navigation.NavigateTo(target, forceLoad: true);
+            return;
+        }
+
+        error = result.IsLockedOut ? L["Login.LockedOut"] : L["Login.Failed"];
+    }
+
+    private sealed class LoginModel
+    {
+        [Required, EmailAddress]
+        public string Email { get; set; } = string.Empty;
+
+        [Required]
+        public string Password { get; set; } = string.Empty;
+    }
+}

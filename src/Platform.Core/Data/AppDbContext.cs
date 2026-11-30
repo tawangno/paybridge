@@ -25,6 +25,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
 
     public DbSet<ReconciliationResult> ReconciliationResults => Set<ReconciliationResult>();
 
+    public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
+
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder) => PayBridgeModel.Configure(modelBuilder);
@@ -51,6 +53,10 @@ public class AppReadOnlyDbContext(DbContextOptions<AppReadOnlyDbContext> options
     public IQueryable<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
 
     public IQueryable<ReconciliationResult> ReconciliationResults => Set<ReconciliationResult>();
+
+    public IQueryable<AuditLog> AuditLogs => Set<AuditLog>();
+
+    public IQueryable<DailyPaymentSummary> DailyPaymentSummaries => Set<DailyPaymentSummary>();
 
     public override int SaveChanges(bool acceptAllChangesOnSuccess) =>
         throw new InvalidOperationException("AppReadOnlyDbContext is read-only.");

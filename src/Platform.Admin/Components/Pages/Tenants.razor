@@ -1,0 +1,122 @@
+@page "/tenants"
+@attribute [Authorize(Policy = AdminRoles.CanView)]
+@inject AdminOperations Operations
+@inject IStringLocalizer<SharedResource> L
+
+<PageTitle>@L["Tenants.Title"] · PayBridge</PageTitle>
+
+<h1>@L["Tenants.Title"]</h1>
+
+@if (issuedKey is not null)
+{
+    <div class="alert key" role="status">
+        <strong>@L["Tenants.KeyIssued"]</strong>
+        <code data-testid="issued-key">@issuedKey</code>
+        <p>@L["Tenants.KeyOnce"]</p>
+        <button type="button" @onclick="() => issuedKey = null">@L["Common.Dismiss"]</button>
+    </div>
+}
+
+@if (error is not null)
+{
+    <p class="alert error" role="alert">@error</p>
+}
+
+@if (canAdminister)
+{
+    <form class="inline" @onsubmit="CreateAsync">
+        <input type="text" placeholder="@L["Tenants.NamePlaceholder"]" @bind="newName" maxlength="200" />
+        <button type="submit" class="primary" disabled="@string.IsNullOrWhiteSpace(newName)">@L["Tenants.Create"]</button>
+    </form>
+}
+
+@if (tenants is null)
+{
+    <p>@L["Common.Loading"]</p>
+}
+else if (tenants.Count == 0)
+{
+    <div class="empty-state"><p>@L["Tenants.Empty"]</p></div>
+}
+else
+{
+    <table>
+        <thead>
+            <tr><th>@L["Common.Name"]</th><th>@L["Common.Status"]</th><th class="num">@L["Tenants.Providers"]</th><th>@L["Tenants.Webhook"]</th><th>@L["Common.Created"]</th><th></th></tr>
+        </thead>
+        <tbody>
+            @foreach (var tenant in tenants)
+            {
+                <tr>
+                    <td>@tenant.Name</td>
+                    <td><span class="status @(tenant.IsActive ? "succeeded" : "failed")">@(tenant.IsActive ? L["Tenants.Active"] : L["Tenants.Disabled"])</span></td>
+                    <td class="num">@tenant.EnabledProviders</td>
+                    <td>@(tenant.HasWebhook ? "✓" : "—")</td>
+                    <td>@tenant.CreatedAt.ToString("yyyy-MM-dd HH:mm")</td>
+                    <td class="actions">
+                        @if (canAdminister)
+                        {
+                            <button type="button" @onclick="() => ToggleAsync(tenant)">@(tenant.IsActive ? L["Tenants.Disable"] : L["Tenants.Enable"])</button>
+                            <button type="button" @onclick="() => RotateAsync(tenant)">@L["Tenants.RotateKey"]</button>
+                        }
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private IReadOnlyList<TenantRow>? tenants;
+    private ClaimsPrincipal user = new();
+    private bool canAdminister;
+    private string newName = string.Empty;
+    private string? issuedKey;
+    private string? error;
+
+    [CascadingParameter]
+    private Task<AuthenticationState> Auth { get; set; } = default!;
+
+    [Inject]
+    private IJSRuntime JS { get; set; } = default!;
+
+    protected override async Task OnInitializedAsync()
+    {
+        user = (await Auth).User;
+        canAdminister = user.MayAdminister();
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync() => tenants = await Operations.ListTenantsAsync(user);
+
+    private Task CreateAsync() => RunAsync(async () =>
+    {
+        var created = await Operations.CreateTenantAsync(user, newName);
+        issuedKey = created.ApiKey;
+        newName = string.Empty;
+    });
+
+    private Task ToggleAsync(TenantRow tenant) => RunAsync(() => Operations.SetTenantActiveAsync(user, tenant.Id, !tenant.IsActive));
+
+    private async Task RotateAsync(TenantRow tenant)
+    {
+        if (await JS.InvokeAsync<bool>("confirm", L["Tenants.RotateConfirm", tenant.Name].Value))
+        {
+            await RunAsync(async () => issuedKey = await Operations.RotateApiKeyAsync(user, tenant.Id));
+        }
+    }
+
+    private async Task RunAsync(Func<Task> action)
+    {
+        error = null;
+        try
+        {
+            await action();
+            await LoadAsync();
+        }
+        catch (Exception ex) when (ex is ArgumentException or UnauthorizedAccessException)
+        {
+            error = ex.Message;
+        }
+    }
+}

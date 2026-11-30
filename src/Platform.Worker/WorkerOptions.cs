@@ -13,6 +13,13 @@ public sealed class WorkerOptions
     public ReconciliationOptions Reconciliation { get; set; } = new();
 
     public OutboxOptions Outbox { get; set; } = new();
+
+    public DashboardOptions Dashboard { get; set; } = new();
+}
+
+public sealed class DashboardOptions
+{
+    public TimeSpan Interval { get; set; } = TimeSpan.FromMinutes(5);
 }
 
 public sealed class PollerOptions

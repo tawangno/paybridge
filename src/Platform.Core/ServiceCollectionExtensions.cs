@@ -48,6 +48,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<TenantService>();
         services.AddSingleton<CallbackLogService>();
         services.AddSingleton<WorkClaims>();
+        services.AddSingleton<AuditService>();
 
         return services;
     }

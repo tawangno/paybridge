@@ -1,0 +1,10 @@
+@page "/configuration"
+@attribute [Authorize(Policy = AdminRoles.CanView)]
+@inject IStringLocalizer<SharedResource> L
+
+<PageTitle>@L["Config.Title"] · PayBridge</PageTitle>
+
+<h1>@L["Config.Title"]</h1>
+<p class="muted">@L["Config.Subtitle"]</p>
+
+<TenantConfigEditor />

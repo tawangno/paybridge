@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="Audit.Action" xml:space="preserve"><value>Action</value></data>
+  <data name="Audit.At" xml:space="preserve"><value>When</value></data>
+  <data name="Audit.Empty" xml:space="preserve"><value>No changes recorded yet.</value></data>
+  <data name="Audit.Entity" xml:space="preserve"><value>Entity</value></data>
+  <data name="Audit.New" xml:space="preserve"><value>New values</value></data>
+  <data name="Audit.Old" xml:space="preserve"><value>Old values</value></data>
+  <data name="Audit.Title" xml:space="preserve"><value>Audit log</value></data>
+  <data name="Audit.User" xml:space="preserve"><value>User</value></data>
+  <data name="Common.All" xml:space="preserve"><value>All</value></data>
+  <data name="Common.Amount" xml:space="preserve"><value>Amount</value></data>
+  <data name="Common.Close" xml:space="preserve"><value>Close</value></data>
+  <data name="Common.Count" xml:space="preserve"><value>Count</value></data>
+  <data name="Common.Created" xml:space="preserve"><value>Created</value></data>
+  <data name="Common.Day" xml:space="preserve"><value>Day</value></data>
+  <data name="Common.Discard" xml:space="preserve"><value>Discard changes</value></data>
+  <data name="Common.Dismiss" xml:space="preserve"><value>Dismiss</value></data>
+  <data name="Common.Forbidden" xml:space="preserve"><value>Your role cannot open this page.</value></data>
+  <data name="Common.Loading" xml:space="preserve"><value>Loading…</value></data>
+  <data name="Common.Name" xml:space="preserve"><value>Name</value></data>
+  <data name="Common.PageOf" xml:space="preserve"><value>Page {0} of {1} ({2} items)</value></data>
+  <data name="Common.Pages" xml:space="preserve"><value>Pages</value></data>
+  <data name="Common.Provider" xml:space="preserve"><value>Provider</value></data>
+  <data name="Common.ReadOnly" xml:space="preserve"><value>Read only</value></data>
+  <data name="Common.Reload" xml:space="preserve"><value>Reload</value></data>
+  <data name="Common.Save" xml:space="preserve"><value>Save</value></data>
+  <data name="Common.Search" xml:space="preserve"><value>Search</value></data>
+  <data name="Common.Status" xml:space="preserve"><value>Status</value></data>
+  <data name="Common.UnhandledError" xml:space="preserve"><value>An unexpected error occurred.</value></data>
+  <data name="Config.Badge.Configured" xml:space="preserve"><value>Configured</value></data>
+  <data name="Config.Badge.NotConfigured" xml:space="preserve"><value>Not configured</value></data>
+  <data name="Config.Badge.Unsaved" xml:space="preserve"><value>Unsaved</value></data>
+  <data name="Config.ConfirmLeave" xml:space="preserve"><value>You have unsaved changes. Leave anyway?</value></data>
+  <data name="Config.Empty.Body" xml:space="preserve"><value>Select a tenant on the left to view or edit its provider configuration.</value></data>
+  <data name="Config.Empty.Title" xml:space="preserve"><value>No tenant selected</value></data>
+  <data name="Config.Enabled" xml:space="preserve"><value>Channel enabled</value></data>
+  <data name="Config.MerchantId" xml:space="preserve"><value>Merchant ID</value></data>
+  <data name="Config.NoMatch" xml:space="preserve"><value>No tenants match "{0}".</value></data>
+  <data name="Config.NoTenants" xml:space="preserve"><value>No tenants yet.</value></data>
+  <data name="Config.Progress" xml:space="preserve"><value>{0} of {1} configured</value></data>
+  <data name="Config.Saved" xml:space="preserve"><value>Saved.</value></data>
+  <data name="Config.Search" xml:space="preserve"><value>Search tenants</value></data>
+  <data name="Config.Secret" xml:space="preserve"><value>Secret</value></data>
+  <data name="Config.SecretKeep" xml:space="preserve"><value>Leave blank to keep the current secret</value></data>
+  <data name="Config.SecretRequired" xml:space="preserve"><value>Required for a new account</value></data>
+  <data name="Config.Subtitle" xml:space="preserve"><value>Provider accounts, channel toggles and webhooks per tenant.</value></data>
+  <data name="Config.TenantList" xml:space="preserve"><value>Tenants</value></data>
+  <data name="Config.Title" xml:space="preserve"><value>Configuration</value></data>
+  <data name="Config.Webhook" xml:space="preserve"><value>Webhook</value></data>
+  <data name="Config.WebhookSecret" xml:space="preserve"><value>Webhook secret</value></data>
+  <data name="Config.WebhookUrl" xml:space="preserve"><value>Webhook URL</value></data>
+  <data name="Dashboard.Empty" xml:space="preserve"><value>No payments in the last 14 days (the summary refreshes every 5 minutes).</value></data>
+  <data name="Dashboard.Payments" xml:space="preserve"><value>Payments</value></data>
+  <data name="Dashboard.Pending" xml:space="preserve"><value>Pending</value></data>
+  <data name="Dashboard.Subtitle" xml:space="preserve"><value>Daily totals for the last 14 days, refreshed every 5 minutes.</value></data>
+  <data name="Dashboard.Succeeded" xml:space="preserve"><value>Succeeded amount</value></data>
+  <data name="Dashboard.Title" xml:space="preserve"><value>Dashboard</value></data>
+  <data name="Login.Email" xml:space="preserve"><value>Email</value></data>
+  <data name="Login.Failed" xml:space="preserve"><value>Invalid email or password.</value></data>
+  <data name="Login.LockedOut" xml:space="preserve"><value>Account locked after too many attempts. Try again later.</value></data>
+  <data name="Login.Password" xml:space="preserve"><value>Password</value></data>
+  <data name="Login.Submit" xml:space="preserve"><value>Sign in</value></data>
+  <data name="Login.Title" xml:space="preserve"><value>Sign in</value></data>
+  <data name="Nav.Audit" xml:space="preserve"><value>Audit log</value></data>
+  <data name="Nav.Configuration" xml:space="preserve"><value>Configuration</value></data>
+  <data name="Nav.Dashboard" xml:space="preserve"><value>Dashboard</value></data>
+  <data name="Nav.Label" xml:space="preserve"><value>Main navigation</value></data>
+  <data name="Nav.Logout" xml:space="preserve"><value>Sign out</value></data>
+  <data name="Nav.Payments" xml:space="preserve"><value>Payments</value></data>
+  <data name="Nav.Payouts" xml:space="preserve"><value>Payouts</value></data>
+  <data name="Nav.Tenants" xml:space="preserve"><value>Tenants</value></data>
+  <data name="Tenants.Active" xml:space="preserve"><value>Active</value></data>
+  <data name="Tenants.Create" xml:space="preserve"><value>Create tenant</value></data>
+  <data name="Tenants.Disable" xml:space="preserve"><value>Disable</value></data>
+  <data name="Tenants.Disabled" xml:space="preserve"><value>Disabled</value></data>
+  <data name="Tenants.Empty" xml:space="preserve"><value>No tenants yet.</value></data>
+  <data name="Tenants.Enable" xml:space="preserve"><value>Enable</value></data>
+  <data name="Tenants.KeyIssued" xml:space="preserve"><value>New API key:</value></data>
+  <data name="Tenants.KeyOnce" xml:space="preserve"><value>Copy it now. It is shown only once; only its hash is stored.</value></data>
+  <data name="Tenants.NamePlaceholder" xml:space="preserve"><value>New tenant name</value></data>
+  <data name="Tenants.Providers" xml:space="preserve"><value>Enabled providers</value></data>
+  <data name="Tenants.RotateConfirm" xml:space="preserve"><value>Issue a new API key for {0}? The current key stops working immediately.</value></data>
+  <data name="Tenants.RotateKey" xml:space="preserve"><value>New API key</value></data>
+  <data name="Tenants.Title" xml:space="preserve"><value>Tenants</value></data>
+  <data name="Tenants.Webhook" xml:space="preserve"><value>Webhook</value></data>
+  <data name="Transactions.Body" xml:space="preserve"><value>Body (truncated)</value></data>
+  <data name="Transactions.Callbacks" xml:space="preserve"><value>Callbacks</value></data>
+  <data name="Transactions.CallbacksFor" xml:space="preserve"><value>Callbacks for {0}</value></data>
+  <data name="Transactions.Empty" xml:space="preserve"><value>No transactions match the filter.</value></data>
+  <data name="Transactions.From" xml:space="preserve"><value>From</value></data>
+  <data name="Transactions.NoCallbacks" xml:space="preserve"><value>No callbacks received for this reference.</value></data>
+  <data name="Transactions.Outcome" xml:space="preserve"><value>Outcome</value></data>
+  <data name="Transactions.Received" xml:space="preserve"><value>Received</value></data>
+  <data name="Transactions.Reference" xml:space="preserve"><value>Reference</value></data>
+  <data name="Transactions.Signature" xml:space="preserve"><value>Signature</value></data>
+  <data name="Transactions.Tenant" xml:space="preserve"><value>Tenant</value></data>
+  <data name="Transactions.To" xml:space="preserve"><value>To</value></data>
+</root>

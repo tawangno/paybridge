@@ -1,0 +1,210 @@
+@using Platform.Admin.Services
+@inject ITenantConfigSource Source
+@inject IJSRuntime JS
+@inject IStringLocalizer<SharedResource> L
+
+<NavigationLock OnBeforeInternalNavigation="OnBeforeInternalNavigationAsync" ConfirmExternalNavigation="IsDirty" />
+
+<div class="master-detail">
+    <aside class="master" aria-label="@L["Config.TenantList"]">
+        <input class="search" type="search" placeholder="@L["Config.Search"]" aria-label="@L["Config.Search"]"
+               @bind="search" @bind:event="oninput" data-testid="search" />
+        <p class="progress" data-testid="progress">@L["Config.Progress", ConfiguredCount, tenants.Count]</p>
+
+        @if (tenants.Count == 0)
+        {
+            <p class="empty" data-testid="no-tenants">@L["Config.NoTenants"]</p>
+        }
+        else if (!Filtered.Any())
+        {
+            <p class="empty" data-testid="no-match">@L["Config.NoMatch", search]</p>
+        }
+        else
+        {
+            <ul class="items">
+                @foreach (var tenant in Filtered)
+                {
+                    <li>
+                        <button type="button" class="item @(tenant.Id == selected?.TenantId ? "selected" : null)"
+                                data-testid="tenant-@tenant.Id" @onclick="() => SelectAsync(tenant.Id)">
+                            <span class="name">@tenant.Name</span>
+                            @if (tenant.Id == selected?.TenantId && IsDirty)
+                            {
+                                <span class="badge unsaved" data-testid="badge-unsaved">@L["Config.Badge.Unsaved"]</span>
+                            }
+                            else if (tenant.IsConfigured)
+                            {
+                                <span class="badge ok">@L["Config.Badge.Configured"]</span>
+                            }
+                            else
+                            {
+                                <span class="badge todo">@L["Config.Badge.NotConfigured"]</span>
+                            }
+                        </button>
+                    </li>
+                }
+            </ul>
+        }
+    </aside>
+
+    <section class="detail">
+        @if (selected is null || edit is null)
+        {
+            <div class="empty-state" data-testid="empty-state">
+                <h2>@L["Config.Empty.Title"]</h2>
+                <p>@L["Config.Empty.Body"]</p>
+            </div>
+        }
+        else
+        {
+            <div class="card" data-testid="detail">
+                <header>
+                    <h2>@selected.Name</h2>
+                    @if (!canEdit)
+                    {
+                        <span class="badge todo">@L["Common.ReadOnly"]</span>
+                    }
+                </header>
+
+                <fieldset disabled="@(!canEdit)">
+                    <legend>@L["Config.Webhook"]</legend>
+                    <label>
+                        @L["Config.WebhookUrl"]
+                        <input type="url" @bind="edit.WebhookUrl" @bind:event="oninput" data-testid="webhook-url" />
+                    </label>
+                    <label>
+                        @L["Config.WebhookSecret"]
+                        <input type="password" autocomplete="new-password" @bind="edit.NewWebhookSecret" @bind:event="oninput"
+                               placeholder="@(selected.HasWebhookSecret ? L["Config.SecretKeep"] : L["Config.SecretRequired"])" />
+                    </label>
+                </fieldset>
+
+                @foreach (var account in edit.Accounts)
+                {
+                    <fieldset disabled="@(!canEdit)" data-testid="account-@account.Provider">
+                        <legend>@account.Provider</legend>
+                        <label class="toggle">
+                            <input type="checkbox" @bind="account.IsEnabled" data-testid="enabled-@account.Provider" />
+                            @L["Config.Enabled"]
+                        </label>
+                        <label>
+                            @L["Config.MerchantId"]
+                            <input type="text" @bind="account.MerchantId" @bind:event="oninput" data-testid="merchant-@account.Provider" />
+                        </label>
+                        <label>
+                            @L["Config.Secret"]
+                            <input type="password" autocomplete="new-password" @bind="account.NewSecret" @bind:event="oninput"
+                                   placeholder="@(account.HasSecret ? L["Config.SecretKeep"] : L["Config.SecretRequired"])" />
+                        </label>
+                    </fieldset>
+                }
+
+                @if (error is not null)
+                {
+                    <p class="alert error" role="alert">@error</p>
+                }
+
+                @if (savedNotice)
+                {
+                    <p class="alert ok" role="status" data-testid="saved">@L["Config.Saved"]</p>
+                }
+
+                <footer>
+                    <button type="button" class="primary" disabled="@(!IsDirty || !canEdit || saving)" data-testid="save" @onclick="SaveAsync">@L["Common.Save"]</button>
+                    <button type="button" disabled="@(!IsDirty || saving)" data-testid="discard" @onclick="Discard">@L["Common.Discard"]</button>
+                </footer>
+            </div>
+        }
+    </section>
+</div>
+
+@code {
+    private IReadOnlyList<TenantRow> tenants = [];
+    private TenantConfigView? selected;
+    private TenantConfigEdit? edit;
+    private string originalFingerprint = string.Empty;
+    private string search = string.Empty;
+    private bool canEdit;
+    private bool saving;
+    private bool savedNotice;
+    private string? error;
+
+    /// <summary>True when the form differs from what was loaded.</summary>
+    public bool IsDirty => edit is not null && edit.Fingerprint() != originalFingerprint;
+
+    private IEnumerable<TenantRow> Filtered =>
+        string.IsNullOrWhiteSpace(search)
+            ? tenants
+            : tenants.Where(t => t.Name.Contains(search.Trim(), StringComparison.OrdinalIgnoreCase));
+
+    private int ConfiguredCount => tenants.Count(t => t.IsConfigured);
+
+    protected override async Task OnInitializedAsync()
+    {
+        canEdit = await Source.CanEditAsync();
+        tenants = await Source.ListAsync();
+    }
+
+    private async Task SelectAsync(Guid tenantId)
+    {
+        if (tenantId == selected?.TenantId || !await ConfirmDiscardAsync())
+        {
+            return;
+        }
+
+        error = null;
+        savedNotice = false;
+        selected = await Source.LoadAsync(tenantId);
+        ResetEdit();
+    }
+
+    private void ResetEdit()
+    {
+        edit = selected is null ? null : TenantConfigEdit.From(selected, Source.Providers);
+        originalFingerprint = edit?.Fingerprint() ?? string.Empty;
+    }
+
+    private void Discard()
+    {
+        ResetEdit();
+        error = null;
+    }
+
+    private async Task SaveAsync()
+    {
+        if (selected is null || edit is null)
+        {
+            return;
+        }
+
+        saving = true;
+        error = null;
+        try
+        {
+            await Source.SaveAsync(selected.TenantId, edit);
+            tenants = await Source.ListAsync();
+            selected = await Source.LoadAsync(selected.TenantId);
+            ResetEdit();
+            savedNotice = true;
+        }
+        catch (Exception ex) when (ex is ArgumentException or UnauthorizedAccessException or UriFormatException)
+        {
+            error = ex.Message;
+        }
+        finally
+        {
+            saving = false;
+        }
+    }
+
+    private async Task OnBeforeInternalNavigationAsync(LocationChangingContext context)
+    {
+        if (!await ConfirmDiscardAsync())
+        {
+            context.PreventNavigation();
+        }
+    }
+
+    private async Task<bool> ConfirmDiscardAsync() =>
+        !IsDirty || await JS.InvokeAsync<bool>("confirm", L["Config.ConfirmLeave"].Value);
+}

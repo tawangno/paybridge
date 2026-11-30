@@ -1,9 +1,45 @@
 ﻿@inherits LayoutComponentBase
+@inject NavigationManager Navigation
+@inject IStringLocalizer<SharedResource> L
 
-@Body
+<div class="shell">
+    <AuthorizeView>
+        <Authorized>
+            <nav class="sidebar" aria-label="@L["Nav.Label"]">
+                <div class="brand">PayBridge <small>Admin</small></div>
+                <NavLink href="" Match="NavLinkMatch.All">@L["Nav.Dashboard"]</NavLink>
+                <NavLink href="tenants">@L["Nav.Tenants"]</NavLink>
+                <NavLink href="configuration">@L["Nav.Configuration"]</NavLink>
+                <NavLink href="payments">@L["Nav.Payments"]</NavLink>
+                <NavLink href="payouts">@L["Nav.Payouts"]</NavLink>
+                <NavLink href="audit">@L["Nav.Audit"]</NavLink>
+
+                <div class="account">
+                    <span class="user">@context.User.Identity?.Name</span>
+                    <span class="role">@string.Join(", ", AdminRoles.All.Where(context.User.IsInRole))</span>
+                    <div class="languages">
+                        <a href="culture/th?returnUrl=@ReturnUrl" data-enhance-nav="false">ไทย</a>
+                        <a href="culture/en?returnUrl=@ReturnUrl" data-enhance-nav="false">English</a>
+                    </div>
+                    <form method="post" action="account/logout" data-enhance="false">
+                        <AntiforgeryToken />
+                        <button type="submit" class="link">@L["Nav.Logout"]</button>
+                    </form>
+                </div>
+            </nav>
+        </Authorized>
+    </AuthorizeView>
+
+    <main class="content">
+        @Body
+    </main>
+</div>
 
 <div id="blazor-error-ui" data-nosnippet>
-    An unhandled error has occurred.
-    <a href="." class="reload">Reload</a>
-    <span class="dismiss">🗙</span>
+    @L["Common.UnhandledError"]
+    <a href="." class="reload">@L["Common.Reload"]</a>
 </div>
+
+@code {
+    private string ReturnUrl => Uri.EscapeDataString("/" + Navigation.ToBaseRelativePath(Navigation.Uri));
+}

@@ -61,3 +61,8 @@ dotnet_diagnostic.CA1707.severity = none
 generated_code = true
 dotnet_analyzer_diagnostic.severity = none
 
+
+[src/**/Security/Migrations/*.cs]
+generated_code = true
+dotnet_analyzer_diagnostic.severity = none
+

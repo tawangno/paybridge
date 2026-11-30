@@ -204,6 +204,43 @@ public sealed class ReconciliationResult
     public string? Detail { get; set; }
 }
 
+/// <summary>Who changed what in the admin console. Secret values are masked before storage.</summary>
+public sealed class AuditLog
+{
+    public long Id { get; set; }
+
+    public DateTimeOffset At { get; set; }
+
+    public required string UserName { get; set; }
+
+    /// <summary>e.g. <c>Tenant.Create</c>, <c>ProviderAccount.Update</c>.</summary>
+    public required string Action { get; set; }
+
+    public required string EntityType { get; set; }
+
+    public required string EntityId { get; set; }
+
+    public string? OldValues { get; set; }
+
+    public string? NewValues { get; set; }
+}
+
+/// <summary>Row of the <c>daily_payment_summary</c> materialized view (refreshed by the worker).</summary>
+public sealed class DailyPaymentSummary
+{
+    public DateOnly Day { get; set; }
+
+    public Guid TenantId { get; set; }
+
+    public required string Provider { get; set; }
+
+    public required string Status { get; set; }
+
+    public long PaymentCount { get; set; }
+
+    public decimal TotalAmount { get; set; }
+}
+
 public sealed class IdempotencyRecord
 {
     public Guid TenantId { get; set; }

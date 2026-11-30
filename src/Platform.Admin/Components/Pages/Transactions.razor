@@ -1,0 +1,147 @@
+@page "/payments"
+@page "/payouts"
+@attribute [Authorize(Policy = AdminRoles.CanView)]
+@inject AdminOperations Operations
+@inject NavigationManager Navigation
+@inject IStringLocalizer<SharedResource> L
+
+<PageTitle>@Title · PayBridge</PageTitle>
+
+<h1>@Title</h1>
+
+<form class="filters" @onsubmit="SearchAsync">
+    <label>@L["Common.Status"]
+        <select @bind="status">
+            <option value="">@L["Common.All"]</option>
+            @foreach (var s in Statuses)
+            {
+                <option value="@s">@s</option>
+            }
+        </select>
+    </label>
+    <label>@L["Common.Provider"]
+        <select @bind="provider">
+            <option value="">@L["Common.All"]</option>
+            @foreach (var p in AdminOperations.ProviderNames)
+            {
+                <option value="@p">@p</option>
+            }
+        </select>
+    </label>
+    <label>@L["Transactions.From"] <input type="date" @bind="from" /></label>
+    <label>@L["Transactions.To"] <input type="date" @bind="to" /></label>
+    <label>@L["Transactions.Reference"] <input type="search" @bind="reference" /></label>
+    <button type="submit" class="primary">@L["Common.Search"]</button>
+</form>
+
+@if (result is null)
+{
+    <p>@L["Common.Loading"]</p>
+}
+else if (result.TotalCount == 0)
+{
+    <div class="empty-state"><p>@L["Transactions.Empty"]</p></div>
+}
+else
+{
+    <table>
+        <thead>
+            <tr>
+                <th>@L["Transactions.Reference"]</th><th>@L["Transactions.Tenant"]</th><th>@L["Common.Provider"]</th>
+                <th class="num">@L["Common.Amount"]</th><th>@L["Common.Status"]</th><th>@L["Common.Created"]</th><th></th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var row in result.Items)
+            {
+                <tr>
+                    <td><code>@row.Reference</code></td>
+                    <td>@row.TenantName</td>
+                    <td>@row.Provider</td>
+                    <td class="num">@row.Amount.ToString("N2") @row.Currency</td>
+                    <td><span class="status @row.Status.ToLowerInvariant()">@row.Status</span> @if (row.FailureCode is not null) { <small>@row.FailureCode</small> }</td>
+                    <td>@row.CreatedAt.ToString("yyyy-MM-dd HH:mm:ss")</td>
+                    <td><button type="button" @onclick="() => ShowCallbacksAsync(row)">@L["Transactions.Callbacks"]</button></td>
+                </tr>
+            }
+        </tbody>
+    </table>
+
+    <nav class="pager" aria-label="@L["Common.Pages"]">
+        <button type="button" disabled="@(result.Page <= 1)" @onclick="() => GoAsync(result.Page - 1)">‹</button>
+        <span>@L["Common.PageOf", result.Page, result.PageCount, result.TotalCount]</span>
+        <button type="button" disabled="@(result.Page >= result.PageCount)" @onclick="() => GoAsync(result.Page + 1)">›</button>
+    </nav>
+}
+
+@if (callbacksFor is not null)
+{
+    <section class="card">
+        <header>
+            <h2>@L["Transactions.CallbacksFor", callbacksFor.Reference]</h2>
+            <button type="button" @onclick="() => callbacksFor = null">@L["Common.Close"]</button>
+        </header>
+        @if (callbacks.Count == 0)
+        {
+            <p class="empty">@L["Transactions.NoCallbacks"]</p>
+        }
+        else
+        {
+            <table>
+                <thead><tr><th>@L["Transactions.Received"]</th><th>@L["Transactions.Signature"]</th><th>@L["Transactions.Outcome"]</th><th>@L["Transactions.Body"]</th></tr></thead>
+                <tbody>
+                    @foreach (var log in callbacks)
+                    {
+                        <tr>
+                            <td>@log.ReceivedAt.ToString("yyyy-MM-dd HH:mm:ss")</td>
+                            <td><span class="status @(log.SignatureValid ? "succeeded" : "failed")">@(log.SignatureValid ? "valid" : "invalid")</span></td>
+                            <td>@log.Outcome</td>
+                            <td><code class="body">@log.RawBody</code></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    </section>
+}
+
+@code {
+    private static readonly string[] Statuses = ["Created", "Pending", "Succeeded", "Failed", "Expired"];
+
+    private PagedResult<TransactionRow>? result;
+    private IReadOnlyList<CallbackLogRow> callbacks = [];
+    private TransactionRow? callbacksFor;
+    private ClaimsPrincipal user = new();
+    private string status = string.Empty;
+    private string provider = string.Empty;
+    private DateOnly? from;
+    private DateOnly? to;
+    private string reference = string.Empty;
+
+    [CascadingParameter]
+    private Task<AuthenticationState> Auth { get; set; } = default!;
+
+    private string Kind => Navigation.ToBaseRelativePath(Navigation.Uri).StartsWith("payouts", StringComparison.Ordinal) ? "payouts" : "payments";
+
+    private string Title => Kind == "payouts" ? L["Nav.Payouts"] : L["Nav.Payments"];
+
+    protected override async Task OnParametersSetAsync()
+    {
+        user = (await Auth).User;
+        callbacksFor = null;
+        await GoAsync(1);
+    }
+
+    private Task SearchAsync() => GoAsync(1);
+
+    private async Task GoAsync(int page) =>
+        result = await Operations.SearchTransactionsAsync(user, new TransactionFilter(Kind, NullIfEmpty(status), NullIfEmpty(provider), from, to, NullIfEmpty(reference), page));
+
+    private async Task ShowCallbacksAsync(TransactionRow row)
+    {
+        callbacksFor = row;
+        callbacks = await Operations.CallbackLogsAsync(user, row.Provider, row.Reference);
+    }
+
+    private static string? NullIfEmpty(string value) => string.IsNullOrWhiteSpace(value) ? null : value;
+}
