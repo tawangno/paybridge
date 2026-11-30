@@ -117,3 +117,7 @@ python tools/test-vectors/generate.py --check   # signature vectors are up to da
 
 - [ADR 0001 — Separate protocol layer](docs/adr/0001-separate-protocol-layer.md)
 - [Benchmark](docs/benchmark.md)
+- [ADR 0002 — LINQ vs SQL functions](docs/adr/0002-sql-function-vs-linq.md)
+
+The benchmark dataset (1,000,000 payments) is loaded with `tools/seed` and measured with `tools/bench`;
+see [docs/benchmark.md](docs/benchmark.md#reproduce).

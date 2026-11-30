@@ -9,7 +9,7 @@ using Platform.Core.Services;
 
 // Bulk-loads a benchmark dataset with binary COPY.
 //
-//   dotnet run --project tools/seed -c Release -- [--tenants 1000] [--payments 1000000]
+//   dotnet run --project tools/seed -c Release -- [--tenants 1000] [--payments 1000000] [--payouts 200000] [--audit 100000]
 //
 // The connection string comes from PAYBRIDGE_BENCH_CONNECTION. The database name must contain "bench":
 // the tool creates it if needed, applies the migrations and TRUNCATES every table before loading.
@@ -17,6 +17,8 @@ var connection = Environment.GetEnvironmentVariable("PAYBRIDGE_BENCH_CONNECTION"
     ?? throw new InvalidOperationException("Set PAYBRIDGE_BENCH_CONNECTION (database name must contain 'bench').");
 var tenantCount = IntArg("--tenants", 1000);
 var paymentCount = IntArg("--payments", 1_000_000);
+var payoutCount = IntArg("--payouts", 200_000);
+var auditCount = IntArg("--audit", 100_000);
 
 var target = new NpgsqlConnectionStringBuilder(connection);
 if (target.Database is null || !target.Database.Contains("bench", StringComparison.OrdinalIgnoreCase))
@@ -134,6 +136,63 @@ Step("payments", () =>
 
     writer.Complete();
     return paymentCount;
+});
+
+// Loaded after payments so the payment rows stay identical whatever these counts are.
+Step("payouts", () =>
+{
+    using var writer = db.BeginBinaryImport("""
+        COPY payouts ("Id","TenantId","Reference","Amount","Currency","Provider","ProviderTxnId","Status","FailureCode","CreatedAt","UpdatedAt","NextCheckAt")
+        FROM STDIN (FORMAT BINARY)
+        """);
+    var window = TimeSpan.FromDays(180).TotalSeconds;
+    for (var n = 0; n < payoutCount; n++)
+    {
+        var tenant = tenants[(int)(Math.Pow(random.NextDouble(), 2) * tenantCount)];
+        var created = now.AddSeconds(-random.NextDouble() * window);
+        var failed = random.Next(100) < 5;
+        writer.StartRow();
+        writer.Write(Guid.CreateVersion7(created), NpgsqlDbType.Uuid);
+        writer.Write(tenant, NpgsqlDbType.Uuid);
+        writer.Write($"SEEDPO-{n + 1:D8}", NpgsqlDbType.Varchar);
+        writer.Write(random.Next(10_000, 10_000_000) / 100m, NpgsqlDbType.Numeric);
+        writer.Write("THB", NpgsqlDbType.Char);
+        writer.Write(providers[n % 2], NpgsqlDbType.Varchar);
+        writer.Write($"PO{n + 1:D10}", NpgsqlDbType.Varchar);
+        writer.Write(failed ? "Failed" : "Succeeded", NpgsqlDbType.Varchar);
+        WriteNullable(writer, failed ? "DECLINED" : null, NpgsqlDbType.Varchar);
+        writer.Write(created, NpgsqlDbType.TimestampTz);
+        writer.Write(created.AddSeconds(random.Next(1, 30)), NpgsqlDbType.TimestampTz);
+        writer.WriteNull();
+    }
+
+    writer.Complete();
+    return payoutCount;
+});
+
+Step("audit_logs", () =>
+{
+    // Admin edits of provider accounts, in the same JSON shape AdminOperations writes.
+    using var writer = db.BeginBinaryImport("""COPY audit_logs ("At","UserName","Action","EntityType","EntityId","OldValues","NewValues") FROM STDIN (FORMAT BINARY)""");
+    var window = TimeSpan.FromDays(180).TotalSeconds;
+    for (var n = 0; n < auditCount; n++)
+    {
+        var i = random.Next(tenantCount);
+        var provider = providers[random.Next(2)];
+        var merchant = $"SEED-{provider[^1]}-{i + 1:D4}".ToUpperInvariant();
+        var enabled = random.Next(4) != 0;
+        writer.StartRow();
+        writer.Write(now.AddSeconds(-random.NextDouble() * window), NpgsqlDbType.TimestampTz);
+        writer.Write("seed@paybridge.local", NpgsqlDbType.Varchar);
+        writer.Write("ProviderAccount.Update", NpgsqlDbType.Varchar);
+        writer.Write("ProviderAccount", NpgsqlDbType.Varchar);
+        writer.Write($"{tenants[i]}/{provider}", NpgsqlDbType.Varchar);
+        writer.Write($$"""{"MerchantId":"{{merchant}}","IsEnabled":{{(!enabled).ToString().ToLowerInvariant()}}}""", NpgsqlDbType.Text);
+        writer.Write($$"""{"MerchantId":"{{merchant}}","IsEnabled":{{enabled.ToString().ToLowerInvariant()}},"Secret":null}""", NpgsqlDbType.Text);
+    }
+
+    writer.Complete();
+    return auditCount;
 });
 
 var sw = Stopwatch.StartNew();

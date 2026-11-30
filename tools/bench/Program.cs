@@ -50,6 +50,18 @@ internal static class Program
         var redis = (Environment.GetEnvironmentVariable("PAYBRIDGE_BENCH_REDIS") ?? "localhost:6379") + ",defaultDatabase=1";
 
         await using var services = BuildServices(connection, redis);
+        if (args.Contains("--adr0002"))
+        {
+            var experiment = await Adr0002.RunAsync(services, runs);
+            Console.WriteLine(experiment);
+            if (output is not null)
+            {
+                await File.WriteAllTextAsync(output, experiment);
+            }
+
+            return 0;
+        }
+
         var tenantIds = await TenantIdsAsync(services);
         var scenarios = Scenarios(services, tenantIds)
             .Where(s => only is null || s.Name.StartsWith(only, StringComparison.Ordinal))
