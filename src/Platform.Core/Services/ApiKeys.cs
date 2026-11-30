@@ -11,8 +11,15 @@ public static class ApiKeys
 {
     public const string Prefix = "pbk_";
 
-    public static string Generate() =>
-        Prefix + Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+    /// <summary>Prefix of read-only support keys, so the two kinds are told apart at a glance.</summary>
+    public const string SupportPrefix = "pbs_";
+
+    public static string Generate() => Prefix + RandomPart();
+
+    public static string GenerateSupport() => SupportPrefix + RandomPart();
+
+    private static string RandomPart() =>
+        Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
 
     public static string Hash(string apiKey)
     {

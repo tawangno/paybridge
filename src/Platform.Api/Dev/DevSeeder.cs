@@ -17,6 +17,9 @@ public sealed class DevSeedOptions
 
     public string MockPayBMerchantId { get; set; } = "M001";
 
+    /// <summary>Optional read-only support key (pbs_...) for the demo tenant.</summary>
+    public string? SupportApiKey { get; set; }
+
     public string? MockPayBSecret { get; set; }
 }
 
@@ -46,6 +49,15 @@ public static partial class DevSeeder
 
         await accounts.UpsertAsync(tenant.Id, "mockpay-a", options.MockPayAMerchantId, options.MockPayASecret, ct);
         await accounts.UpsertAsync(tenant.Id, "mockpay-b", options.MockPayBMerchantId, options.MockPayBSecret, ct);
+        if (!string.IsNullOrEmpty(options.SupportApiKey))
+        {
+            var supportKeys = services.GetRequiredService<SupportKeyService>();
+            if (await supportKeys.FindActiveAsync(options.SupportApiKey, ct) is null)
+            {
+                await supportKeys.IssueAsync(tenant.Id, ct, options.SupportApiKey);
+            }
+        }
+
         LogSeeded(logger, options.TenantName);
     }
 

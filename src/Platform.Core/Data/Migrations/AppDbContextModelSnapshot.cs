@@ -531,6 +531,36 @@ namespace Platform.Core.Data.Migrations
                     b.ToTable("reconciliation_results", (string)null);
                 });
 
+            modelBuilder.Entity("Platform.Core.Entities.SupportApiKey", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("KeyHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("KeyHash")
+                        .IsUnique();
+
+                    b.HasIndex("TenantId");
+
+                    b.ToTable("support_api_keys", (string)null);
+                });
+
             modelBuilder.Entity("Platform.Core.Entities.Tenant", b =>
                 {
                     b.Property<Guid>("Id")
@@ -601,6 +631,15 @@ namespace Platform.Core.Data.Migrations
                 });
 
             modelBuilder.Entity("Platform.Core.Entities.ProviderAccount", b =>
+                {
+                    b.HasOne("Platform.Core.Entities.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Platform.Core.Entities.SupportApiKey", b =>
                 {
                     b.HasOne("Platform.Core.Entities.Tenant", null)
                         .WithMany()

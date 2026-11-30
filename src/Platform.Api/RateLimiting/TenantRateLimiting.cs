@@ -34,9 +34,11 @@ public static class TenantRateLimiting
             o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
             o.AddPolicy(Policy, http =>
             {
-                // Authorization runs first, so every request that reaches the limiter has a tenant.
+                // Authorization runs first, so every request that reaches the limiter has a tenant. Support
+                // keys get their own budget so the assistant cannot use up the tenant's API quota.
                 var tenant = http.User.FindFirstValue(ApiKeyDefaults.TenantIdClaim) ?? "anonymous";
-                return RateLimitPartition.GetFixedWindowLimiter(tenant, _ => new FixedWindowRateLimiterOptions
+                var keyType = http.User.FindFirstValue(SupportKeyDefaults.KeyTypeClaim) ?? "tenant";
+                return RateLimitPartition.GetFixedWindowLimiter(keyType + ":" + tenant, _ => new FixedWindowRateLimiterOptions
                 {
                     PermitLimit = options.PermitLimit,
                     Window = options.Window,

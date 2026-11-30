@@ -20,6 +20,7 @@ public sealed class AdminOperationsTests(ApiTestEnvironment env)
 
     private Admin.AdminOperations Operations() => new(
         env.Api.Services.GetRequiredService<TenantService>(),
+        env.Api.Services.GetRequiredService<SupportKeyService>(),
         env.Api.Services.GetRequiredService<ProviderAccountService>(),
         env.Api.Services.GetRequiredService<AuditService>(),
         env.Api.Services.GetRequiredService<SecretProtector>(),

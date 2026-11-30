@@ -86,6 +86,8 @@
   <data name="Tenants.Providers" xml:space="preserve"><value>Enabled providers</value></data>
   <data name="Tenants.RotateConfirm" xml:space="preserve"><value>Issue a new API key for {0}? The current key stops working immediately.</value></data>
   <data name="Tenants.RotateKey" xml:space="preserve"><value>New API key</value></data>
+  <data name="Tenants.SupportKey" xml:space="preserve"><value>New support key</value></data>
+  <data name="Tenants.SupportKeyConfirm" xml:space="preserve"><value>Issue a new read-only support key for {0}? The current support key stops working.</value></data>
   <data name="Tenants.Title" xml:space="preserve"><value>Tenants</value></data>
   <data name="Tenants.Webhook" xml:space="preserve"><value>Webhook</value></data>
   <data name="Transactions.Body" xml:space="preserve"><value>Body (truncated)</value></data>

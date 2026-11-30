@@ -19,6 +19,15 @@ internal static class PayBridgeModel
             e.HasIndex(x => x.ApiKeyHash).IsUnique();
         });
 
+        model.Entity<SupportApiKey>(e =>
+        {
+            e.ToTable("support_api_keys");
+            e.Property(x => x.KeyHash).HasMaxLength(64);
+            e.HasIndex(x => x.KeyHash).IsUnique();
+            e.HasIndex(x => x.TenantId);
+            e.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
+        });
+
         model.Entity<ProviderAccount>(e =>
         {
             e.ToTable("provider_accounts");

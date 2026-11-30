@@ -31,6 +31,7 @@ public class AdminAuthorizationTests
         var protector = new SecretProtector(new EphemeralDataProtectionProvider());
         return new AdminOperations(
             new TenantService(write, read, cache, TimeProvider.System),
+            new SupportKeyService(write, read, TimeProvider.System),
             new ProviderAccountService(write, cache, protector),
             new AuditService(write, TimeProvider.System),
             protector,
@@ -52,6 +53,7 @@ public class AdminAuthorizationTests
         { "CreateTenant", (o, u) => o.CreateTenantAsync(u, "New tenant") },
         { "DisableTenant", (o, u) => o.SetTenantActiveAsync(u, Tenant, false) },
         { "RotateApiKey", (o, u) => o.RotateApiKeyAsync(u, Tenant) },
+        { "IssueSupportKey", (o, u) => o.IssueSupportKeyAsync(u, Tenant) },
         { "SaveConfig", (o, u) => o.SaveConfigAsync(u, Tenant, Edit()) },
         { "ToggleProvider", (o, u) => o.SetProviderEnabledAsync(u, Tenant, "mockpay-a", false) },
     };
@@ -106,6 +108,7 @@ public class AdminAuthorizationTests
     [InlineData("CreateTenant")]
     [InlineData("DisableTenant")]
     [InlineData("RotateApiKey")]
+    [InlineData("IssueSupportKey")]
     public async Task Operator_cannot_manage_tenants(string name)
     {
         var mutation = (Func<AdminOperations, ClaimsPrincipal, Task>)Mutations.Single(m => (string)m[0] == name)[1];

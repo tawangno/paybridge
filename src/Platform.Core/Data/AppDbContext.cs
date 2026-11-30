@@ -11,6 +11,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
 
     public DbSet<ProviderAccount> ProviderAccounts => Set<ProviderAccount>();
 
+    public DbSet<SupportApiKey> SupportApiKeys => Set<SupportApiKey>();
+
     public DbSet<Payment> Payments => Set<Payment>();
 
     public DbSet<Payout> Payouts => Set<Payout>();
@@ -41,6 +43,8 @@ public class AppReadOnlyDbContext(DbContextOptions<AppReadOnlyDbContext> options
     public IQueryable<Tenant> Tenants => Set<Tenant>();
 
     public IQueryable<ProviderAccount> ProviderAccounts => Set<ProviderAccount>();
+
+    public IQueryable<SupportApiKey> SupportApiKeys => Set<SupportApiKey>();
 
     public IQueryable<Payment> Payments => Set<Payment>();
 

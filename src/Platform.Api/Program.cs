@@ -8,6 +8,7 @@ using Platform.Api.Callbacks;
 using Platform.Api.Dev;
 using Platform.Api.Payments;
 using Platform.Api.RateLimiting;
+using Platform.Api.Support;
 using Platform.Core;
 using Platform.Core.Observability;
 using Serilog;
@@ -30,8 +31,12 @@ builder.Services.AddOptions<ApiOptions>()
 builder.Services.Configure<DevSeedOptions>(builder.Configuration.GetSection("DevSeed"));
 
 builder.Services.AddAuthentication(ApiKeyDefaults.Scheme)
-    .AddScheme<AuthenticationSchemeOptions, ApiKeyAuthenticationHandler>(ApiKeyDefaults.Scheme, null);
-builder.Services.AddAuthorization();
+    .AddScheme<AuthenticationSchemeOptions, ApiKeyAuthenticationHandler>(ApiKeyDefaults.Scheme, null)
+    .AddScheme<AuthenticationSchemeOptions, SupportKeyAuthenticationHandler>(SupportKeyDefaults.Scheme, null);
+builder.Services.AddAuthorizationBuilder()
+    .AddPolicy(SupportKeyDefaults.Policy, p => p
+        .AddAuthenticationSchemes(SupportKeyDefaults.Scheme)
+        .RequireClaim(SupportKeyDefaults.KeyTypeClaim, SupportKeyDefaults.KeyType));
 builder.Services.AddProblemDetails();
 builder.Services.AddSingleton<TransactionCreator>();
 
@@ -83,6 +88,7 @@ app.UseRateLimiter();
 app.MapGet("/", () => Results.Redirect("/swagger")).ExcludeFromDescription();
 app.MapTransactionEndpoints();
 app.MapCallbackEndpoints();
+app.MapSupportEndpoints();
 app.MapPlatformHealthChecks();
 if (app.Environment.IsDevelopment())
 {

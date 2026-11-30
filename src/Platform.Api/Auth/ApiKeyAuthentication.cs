@@ -31,6 +31,11 @@ public sealed class ApiKeyAuthenticationHandler(
             return AuthenticateResult.NoResult();
         }
 
+        if (values.ToString().StartsWith(ApiKeys.SupportPrefix, StringComparison.Ordinal))
+        {
+            return AuthenticateResult.Fail("Support keys are read-only and only valid for /support.");
+        }
+
         var tenant = await tenants.FindActiveByApiKeyAsync(values.ToString(), Context.RequestAborted);
         if (tenant is null)
         {

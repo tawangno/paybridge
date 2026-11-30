@@ -20,6 +20,23 @@ public sealed class Tenant
     public DateTimeOffset CreatedAt { get; set; }
 }
 
+/// <summary>
+/// A read-only key for the support assistant (an AI chat agent): it can look up the tenant's payments
+/// through <c>/support/v1</c> and nothing else. Only the SHA-256 of the key is stored.
+/// </summary>
+public sealed class SupportApiKey
+{
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+
+    public Guid TenantId { get; set; }
+
+    public required string KeyHash { get; set; }
+
+    public bool IsActive { get; set; } = true;
+
+    public DateTimeOffset CreatedAt { get; set; }
+}
+
 public sealed class ProviderAccount
 {
     public Guid Id { get; set; } = Guid.CreateVersion7();

@@ -16,6 +16,7 @@ namespace Platform.Admin.Services;
 /// </summary>
 public sealed class AdminOperations(
     TenantService tenants,
+    SupportKeyService supportKeys,
     ProviderAccountService accounts,
     AuditService audit,
     SecretProtector protector,
@@ -69,6 +70,16 @@ public sealed class AdminOperations(
         var key = await tenants.RotateApiKeyAsync(tenantId, ct);
         await audit.WriteAsync(AdminGuard.UserName(user), "Tenant.RotateApiKey", "Tenant", tenantId.ToString(),
             new Dictionary<string, object?> { ["ApiKey"] = "(previous)" }, new Dictionary<string, object?> { ["ApiKey"] = key }, ct);
+        return key;
+    }
+
+    /// <summary>Issues the tenant's read-only support key (shown once) and revokes the previous one.</summary>
+    public async Task<string> IssueSupportKeyAsync(ClaimsPrincipal user, Guid tenantId, CancellationToken ct = default)
+    {
+        AdminGuard.RequireAdminister(user);
+        var key = await supportKeys.IssueAsync(tenantId, ct);
+        await audit.WriteAsync(AdminGuard.UserName(user), "Tenant.IssueSupportKey", "Tenant", tenantId.ToString(),
+            null, new Dictionary<string, object?> { ["SupportApiKey"] = key }, ct);
         return key;
     }
 

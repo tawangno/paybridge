@@ -86,6 +86,8 @@
   <data name="Tenants.Providers" xml:space="preserve"><value>ช่องทางที่เปิด</value></data>
   <data name="Tenants.RotateConfirm" xml:space="preserve"><value>ออก API key ใหม่ให้ {0}? key เดิมจะใช้ไม่ได้ทันที</value></data>
   <data name="Tenants.RotateKey" xml:space="preserve"><value>ออก API key ใหม่</value></data>
+  <data name="Tenants.SupportKey" xml:space="preserve"><value>ออก support key ใหม่</value></data>
+  <data name="Tenants.SupportKeyConfirm" xml:space="preserve"><value>ออก support key (อ่านอย่างเดียว) ใหม่ให้ {0}? key เดิมจะใช้ไม่ได้ทันที</value></data>
   <data name="Tenants.Title" xml:space="preserve"><value>Tenants</value></data>
   <data name="Tenants.Webhook" xml:space="preserve"><value>Webhook</value></data>
   <data name="Transactions.Body" xml:space="preserve"><value>Body (ตัดความยาว)</value></data>

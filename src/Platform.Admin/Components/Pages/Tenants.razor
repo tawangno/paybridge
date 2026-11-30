@@ -58,6 +58,7 @@ else
                         {
                             <button type="button" @onclick="() => ToggleAsync(tenant)">@(tenant.IsActive ? L["Tenants.Disable"] : L["Tenants.Enable"])</button>
                             <button type="button" @onclick="() => RotateAsync(tenant)">@L["Tenants.RotateKey"]</button>
+                            <button type="button" @onclick="() => IssueSupportKeyAsync(tenant)">@L["Tenants.SupportKey"]</button>
                         }
                     </td>
                 </tr>
@@ -103,6 +104,14 @@ else
         if (await JS.InvokeAsync<bool>("confirm", L["Tenants.RotateConfirm", tenant.Name].Value))
         {
             await RunAsync(async () => issuedKey = await Operations.RotateApiKeyAsync(user, tenant.Id));
+        }
+    }
+
+    private async Task IssueSupportKeyAsync(TenantRow tenant)
+    {
+        if (await JS.InvokeAsync<bool>("confirm", L["Tenants.SupportKeyConfirm", tenant.Name].Value))
+        {
+            await RunAsync(async () => issuedKey = await Operations.IssueSupportKeyAsync(user, tenant.Id));
         }
     }
 
