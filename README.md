@@ -106,6 +106,29 @@ curl -s -X POST "$API/v1/payments" \
 The tenant comes from the API key only; a `tenantId` in the body is ignored.
 Errors are RFC 7807 `application/problem+json`.
 
+## Observability and security
+
+- **Logs**: Serilog, one JSON object per line outside Development (readable text in Development). Levels are
+  set in the `Serilog` section of `appsettings.json`. Secrets, signatures and payloads are never logged.
+- **Correlation id**: every service reads `X-Correlation-Id` (or creates one), returns it, adds it to every log
+  line and sends it on every outgoing call (provider requests, tenant webhooks). The mock providers send it
+  back on their callbacks. Worker jobs use one id per run.
+- **Health**: `GET /health/live` (process is up) and `GET /health/ready` (PostgreSQL and Redis). Ready is
+  503 only when PostgreSQL is down; without Redis it reports `Degraded` with 200, because requests are then
+  served from the database.
+- **Metrics and traces**: OpenTelemetry. Meter `PayBridge` has `paybridge.transactions.status_changes`
+  (tags kind, provider, status) and `paybridge.provider.request.duration` (ms; tags provider, method,
+  outcome), plus ASP.NET Core, HttpClient, Npgsql and Redis spans. Set `OTEL_EXPORTER_OTLP_ENDPOINT` to
+  export over OTLP.
+- **Rate limiting**: `/v1` allows `RateLimiting:PermitLimit` requests per `RateLimiting:Window` per API key
+  (default 600 per minute), then returns 429 with `Retry-After`. The limit is per API instance.
+- **Admin hardening**: CSP without inline script, `X-Frame-Options: DENY`, `nosniff`, `no-referrer`,
+  Permissions-Policy, HSTS and HTTPS redirection outside Development.
+- **Swagger test endpoint** (Development only): `POST /dev/test-payment` takes the API key in the body so
+  a payment can be tried from Swagger UI. Its summary starts with `WARNING` because it creates a real
+  payment. It is not mapped in any other environment.
+- **Secret scan**: CI runs gitleaks over the whole git history on every push.
+
 ## Tests
 
 ```bash
