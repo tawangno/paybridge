@@ -1,6 +1,19 @@
+using MockProviders.Host;
+
 var builder = WebApplication.CreateBuilder(args);
+
+builder.Services.AddMockProviders(builder.Configuration);
+builder.Services.AddEndpointsApiExplorer();
+builder.Services.AddSwaggerGen();
+
 var app = builder.Build();
 
-app.MapGet("/", () => "PayBridge mock providers");
+if (app.Environment.IsDevelopment())
+{
+    app.UseSwagger();
+    app.UseSwaggerUI();
+}
+
+app.MapGet("/", () => Results.Redirect("/swagger")).ExcludeFromDescription();
 
 app.Run();
