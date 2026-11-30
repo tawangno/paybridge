@@ -138,6 +138,12 @@ internal static class PayBridgeModel
             e.Property(x => x.RowVersion).IsRowVersion();
             e.HasIndex(x => new { x.TenantId, x.Reference }).IsUnique();
             e.HasIndex(x => new { x.Status, x.CreatedAt });
+
+            // Admin list: newest first (unfiltered and deep pages), per-provider date ranges, and
+            // reference prefix search (LIKE 'x%' needs pattern ops under a non-C collation).
+            e.HasIndex(x => x.CreatedAt);
+            e.HasIndex(x => new { x.Provider, x.CreatedAt });
+            e.HasIndex(x => x.Reference).HasOperators("varchar_pattern_ops");
             e.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
         });
     }

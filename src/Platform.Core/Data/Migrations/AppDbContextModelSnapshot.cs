@@ -337,6 +337,14 @@ namespace Platform.Core.Data.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("CreatedAt");
+
+                    b.HasIndex("Reference");
+
+                    NpgsqlIndexBuilderExtensions.HasOperators(b.HasIndex("Reference"), new[] { "varchar_pattern_ops" });
+
+                    b.HasIndex("Provider", "CreatedAt");
+
                     b.HasIndex("Status", "CreatedAt");
 
                     b.HasIndex("TenantId", "Reference")
@@ -403,6 +411,14 @@ namespace Platform.Core.Data.Migrations
                         .HasColumnType("timestamp with time zone");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("CreatedAt");
+
+                    b.HasIndex("Reference");
+
+                    NpgsqlIndexBuilderExtensions.HasOperators(b.HasIndex("Reference"), new[] { "varchar_pattern_ops" });
+
+                    b.HasIndex("Provider", "CreatedAt");
 
                     b.HasIndex("Status", "CreatedAt");
 
