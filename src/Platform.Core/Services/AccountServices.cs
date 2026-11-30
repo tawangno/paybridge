@@ -14,6 +14,12 @@ public sealed record ResolvedProviderAccount(Guid TenantId, string Provider, str
 /// <summary>Non-secret account fields, used for audit "old values".</summary>
 public sealed record ProviderAccountState(string MerchantId, bool IsEnabled);
 
+/// <summary>One account edit; a blank <see cref="NewSecret"/> keeps the stored secret.</summary>
+public sealed record ProviderAccountChange(string Provider, string MerchantId, string? NewSecret, bool IsEnabled)
+{
+    public override string ToString() => $"ProviderAccountChange {{ Provider = {Provider}, MerchantId = {MerchantId}, IsEnabled = {IsEnabled}, NewSecret = *** }}";
+}
+
 /// <summary>Provider accounts: reads through <see cref="TenantConfigCache"/>, writes invalidate it after commit.</summary>
 public sealed class ProviderAccountService(
     IDbContextFactory<AppDbContext> writeContexts,
@@ -64,48 +70,63 @@ public sealed class ProviderAccountService(
     }
 
     /// <summary>
-    /// Admin edit: a blank <paramref name="newSecret"/> keeps the stored secret (required only for a new
-    /// account). Returns the previous state for auditing, or null when the account was created.
+    /// Admin edit of several provider accounts of one tenant in one unit of work: one read, one batched
+    /// write, one cache invalidation. A blank <see cref="ProviderAccountChange.NewSecret"/> keeps the stored
+    /// secret (required only for a new account). Returns the previous state of each account, in order, for
+    /// auditing (null where the account was created).
     /// </summary>
-    public async Task<ProviderAccountState?> SaveAsync(
-        Guid tenantId, string provider, string merchantId, string? newSecret, bool enabled, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<ProviderAccountState?>> SaveManyAsync(
+        Guid tenantId, IReadOnlyList<ProviderAccountChange> changes, CancellationToken cancellationToken)
     {
-        ProviderAccountState? previous;
+        ArgumentNullException.ThrowIfNull(changes);
+        if (changes.Count == 0)
+        {
+            return [];
+        }
+
+        var previous = new List<ProviderAccountState?>(changes.Count);
         await using (var db = await writeContexts.CreateDbContextAsync(cancellationToken))
         {
-            var account = await db.ProviderAccounts.SingleOrDefaultAsync(a => a.TenantId == tenantId && a.Provider == provider, cancellationToken);
-            if (account is null)
+            var providers = changes.Select(c => c.Provider).ToList();
+            var existing = await db.ProviderAccounts
+                .Where(a => a.TenantId == tenantId && providers.Contains(a.Provider))
+                .ToDictionaryAsync(a => a.Provider, StringComparer.Ordinal, cancellationToken);
+
+            foreach (var change in changes)
             {
-                if (string.IsNullOrWhiteSpace(newSecret))
+                if (!existing.TryGetValue(change.Provider, out var account))
                 {
-                    throw new ArgumentException("A secret is required for a new provider account.", nameof(newSecret));
+                    if (string.IsNullOrWhiteSpace(change.NewSecret))
+                    {
+                        throw new ArgumentException($"{change.Provider}: a secret is required for a new provider account.", nameof(changes));
+                    }
+
+                    previous.Add(null);
+                    db.ProviderAccounts.Add(new ProviderAccount
+                    {
+                        TenantId = tenantId,
+                        Provider = change.Provider,
+                        MerchantId = change.MerchantId,
+                        EncryptedSecret = protector.Protect(change.NewSecret),
+                        IsEnabled = change.IsEnabled,
+                    });
+                    continue;
                 }
 
-                previous = null;
-                db.ProviderAccounts.Add(new ProviderAccount
+                previous.Add(new ProviderAccountState(account.MerchantId, account.IsEnabled));
+                account.MerchantId = change.MerchantId;
+                account.IsEnabled = change.IsEnabled;
+                if (!string.IsNullOrWhiteSpace(change.NewSecret))
                 {
-                    TenantId = tenantId,
-                    Provider = provider,
-                    MerchantId = merchantId,
-                    EncryptedSecret = protector.Protect(newSecret),
-                    IsEnabled = enabled,
-                });
-            }
-            else
-            {
-                previous = new ProviderAccountState(account.MerchantId, account.IsEnabled);
-                account.MerchantId = merchantId;
-                account.IsEnabled = enabled;
-                if (!string.IsNullOrWhiteSpace(newSecret))
-                {
-                    account.EncryptedSecret = protector.Protect(newSecret);
+                    account.EncryptedSecret = protector.Protect(change.NewSecret);
                 }
             }
 
             await db.SaveChangesAsync(cancellationToken);
         }
 
-        await cache.InvalidateAsync(tenantId, MerchantKeys(provider, merchantId, previous?.MerchantId));
+        var keys = changes.SelectMany((c, i) => MerchantKeys(c.Provider, c.MerchantId, previous[i]?.MerchantId)).Distinct(StringComparer.Ordinal);
+        await cache.InvalidateAsync(tenantId, keys);
         return previous;
     }
 

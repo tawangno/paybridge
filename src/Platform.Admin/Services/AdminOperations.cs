@@ -97,7 +97,9 @@ public sealed class AdminOperations(
         ArgumentNullException.ThrowIfNull(edit);
         var userName = AdminGuard.UserName(user);
 
-        foreach (var account in edit.Accounts.Where(a => !a.IsUnused))
+        // Validate everything first so a bad entry cannot leave the tenant half saved.
+        var used = edit.Accounts.Where(a => !a.IsUnused).ToList();
+        foreach (var account in used)
         {
             if (!ProviderNames.Contains(account.Provider))
             {
@@ -108,29 +110,41 @@ public sealed class AdminOperations(
             {
                 throw new ArgumentException($"{account.Provider}: merchant id is required (max 64).", nameof(edit));
             }
+        }
 
-            var previous = await accounts.SaveAsync(tenantId, account.Provider, account.MerchantId.Trim(), account.NewSecret, account.IsEnabled, ct);
-            await audit.WriteAsync(userName, previous is null ? "ProviderAccount.Create" : "ProviderAccount.Update", "ProviderAccount", $"{tenantId}/{account.Provider}",
-                previous is null ? null : new Dictionary<string, object?> { ["MerchantId"] = previous.MerchantId, ["IsEnabled"] = previous.IsEnabled },
+        var webhookUrl = string.IsNullOrWhiteSpace(edit.WebhookUrl) ? null : new Uri(edit.WebhookUrl.Trim(), UriKind.Absolute);
+        string? currentWebhook;
+        await using (var db = await readContexts.CreateDbContextAsync(ct))
+        {
+            var tenant = await db.Tenants.Where(t => t.Id == tenantId).Select(t => new { t.WebhookUrl }).SingleOrDefaultAsync(ct)
+                ?? throw new ArgumentException("Unknown tenant.", nameof(tenantId));
+            currentWebhook = tenant.WebhookUrl;
+        }
+
+        var changes = used.Select(a => new ProviderAccountChange(a.Provider, a.MerchantId.Trim(), a.NewSecret, a.IsEnabled)).ToList();
+        var previous = await accounts.SaveManyAsync(tenantId, changes, ct);
+        var entries = changes.Select((change, i) => new AuditEntry(
+                previous[i] is null ? "ProviderAccount.Create" : "ProviderAccount.Update",
+                "ProviderAccount",
+                $"{tenantId}/{change.Provider}",
+                previous[i] is { } old ? new Dictionary<string, object?> { ["MerchantId"] = old.MerchantId, ["IsEnabled"] = old.IsEnabled } : null,
                 new Dictionary<string, object?>
                 {
-                    ["MerchantId"] = account.MerchantId.Trim(),
-                    ["IsEnabled"] = account.IsEnabled,
-                    ["Secret"] = string.IsNullOrWhiteSpace(account.NewSecret) ? null : account.NewSecret,
-                },
-                ct);
-        }
+                    ["MerchantId"] = change.MerchantId,
+                    ["IsEnabled"] = change.IsEnabled,
+                    ["Secret"] = string.IsNullOrWhiteSpace(change.NewSecret) ? null : change.NewSecret,
+                }))
+            .ToList();
 
-        var current = await GetConfigAsync(user, tenantId, ct) ?? throw new ArgumentException("Unknown tenant.", nameof(tenantId));
-        var webhookUrl = string.IsNullOrWhiteSpace(edit.WebhookUrl) ? null : new Uri(edit.WebhookUrl.Trim(), UriKind.Absolute);
-        if (webhookUrl?.AbsoluteUri != current.WebhookUrl || !string.IsNullOrEmpty(edit.NewWebhookSecret))
+        if (webhookUrl?.AbsoluteUri != currentWebhook || !string.IsNullOrEmpty(edit.NewWebhookSecret))
         {
             await tenants.SetWebhookAsync(tenantId, webhookUrl, edit.NewWebhookSecret, protector, ct);
-            await audit.WriteAsync(userName, "Tenant.Webhook", "Tenant", tenantId.ToString(),
-                new Dictionary<string, object?> { ["WebhookUrl"] = current.WebhookUrl },
-                new Dictionary<string, object?> { ["WebhookUrl"] = webhookUrl?.AbsoluteUri, ["WebhookSecret"] = edit.NewWebhookSecret },
-                ct);
+            entries.Add(new AuditEntry("Tenant.Webhook", "Tenant", tenantId.ToString(),
+                new Dictionary<string, object?> { ["WebhookUrl"] = currentWebhook },
+                new Dictionary<string, object?> { ["WebhookUrl"] = webhookUrl?.AbsoluteUri, ["WebhookSecret"] = edit.NewWebhookSecret }));
         }
+
+        await audit.WriteManyAsync(userName, entries, ct);
     }
 
     /// <summary>Feature toggle: switch a tenant's provider channel on or off.</summary>
