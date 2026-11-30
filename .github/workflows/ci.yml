@@ -30,6 +30,14 @@ jobs:
         with:
           dotnet-version: 10.0.x
 
+      - name: Setup Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Test vectors are up to date
+        run: python tools/test-vectors/generate.py --check
+
       - name: Restore
         run: dotnet restore PayBridge.sln
 
@@ -38,6 +46,16 @@ jobs:
 
       - name: Test
         run: dotnet test PayBridge.sln --configuration Release --no-build --logger "trx" --results-directory TestResults
+
+      - name: Gateway.Integration coverage >= 85%
+        run: >
+          dotnet test tests/Gateway.Integration.Tests --configuration Release --no-build
+          /p:CollectCoverage=true
+          /p:Include="[Gateway.Integration]*"
+          /p:Threshold=85
+          /p:ThresholdType=line
+          /p:CoverletOutputFormat=cobertura
+          /p:CoverletOutput=../../TestResults/coverage/
 
       - name: Upload test results
         if: always()
