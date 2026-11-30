@@ -17,61 +17,33 @@ public sealed class WorkClaims(IDbContextFactory<AppDbContext> contexts, TimePro
     public async Task<IReadOnlyList<ClaimedPayment>> ClaimPendingPaymentsAsync(
         TimeSpan minimumAge, int batchSize, TimeSpan lease, CancellationToken cancellationToken)
     {
-        var now = clock.GetUtcNow();
-        var createdBefore = now - minimumAge;
-
-        await using var db = await contexts.CreateDbContextAsync(cancellationToken);
-        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-
-        var rows = await db.Payments
-            .FromSql($"""
+        var rows = await ClaimAsync(
+            (db, now) => db.Payments.FromSql($"""
                 SELECT *, xmin FROM payments
                 WHERE "Status" = 'Pending'
-                  AND "CreatedAt" <= {createdBefore}
+                  AND "CreatedAt" <= {now - minimumAge}
                   AND ("NextCheckAt" IS NULL OR "NextCheckAt" <= {now})
                 ORDER BY "CreatedAt"
                 LIMIT {batchSize}
                 FOR UPDATE SKIP LOCKED
-                """)
-            .ToListAsync(cancellationToken);
-
-        foreach (var row in rows)
-        {
-            row.NextCheckAt = now + lease;
-        }
-
-        await db.SaveChangesAsync(cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
+                """),
+            (row, now) => row.NextCheckAt = now + lease,
+            cancellationToken);
 
         return rows.Select(p => new ClaimedPayment(p.Id, p.TenantId, p.Reference, p.Provider, p.Amount, p.Currency, p.CreatedAt)).ToList();
     }
 
-    public async Task<IReadOnlyList<OutboxMessage>> ClaimOutboxAsync(int batchSize, TimeSpan lease, CancellationToken cancellationToken)
-    {
-        var now = clock.GetUtcNow();
-
-        await using var db = await contexts.CreateDbContextAsync(cancellationToken);
-        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-
-        var rows = await db.OutboxMessages
-            .FromSql($"""
+    public Task<List<OutboxMessage>> ClaimOutboxAsync(int batchSize, TimeSpan lease, CancellationToken cancellationToken) =>
+        ClaimAsync(
+            (db, now) => db.OutboxMessages.FromSql($"""
                 SELECT * FROM outbox_messages
                 WHERE "Status" = 'Pending' AND "NextAttemptAt" <= {now}
                 ORDER BY "NextAttemptAt"
                 LIMIT {batchSize}
                 FOR UPDATE SKIP LOCKED
-                """)
-            .ToListAsync(cancellationToken);
-
-        foreach (var row in rows)
-        {
-            row.NextAttemptAt = now + lease;
-        }
-
-        await db.SaveChangesAsync(cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
-        return rows;
-    }
+                """),
+            (row, now) => row.NextAttemptAt = now + lease,
+            cancellationToken);
 
     public async Task MarkSentAsync(Guid messageId, CancellationToken cancellationToken)
     {
@@ -135,5 +107,35 @@ public sealed class WorkClaims(IDbContextFactory<AppDbContext> contexts, TimePro
             release.Parameters.AddWithValue("key", lockKey);
             await release.ExecuteScalarAsync(CancellationToken.None);
         }
+    }
+
+    /// <summary>
+    /// Select-with-lock, lease, commit — run as one retriable unit through the execution strategy
+    /// (required for user transactions when retry-on-failure is enabled).
+    /// </summary>
+    private async Task<List<T>> ClaimAsync<T>(
+        Func<AppDbContext, DateTimeOffset, IQueryable<T>> select,
+        Action<T, DateTimeOffset> lease,
+        CancellationToken cancellationToken)
+        where T : class
+    {
+        await using var db = await contexts.CreateDbContextAsync(cancellationToken);
+        var strategy = db.Database.CreateExecutionStrategy();
+
+        return await strategy.ExecuteAsync(async ct =>
+        {
+            db.ChangeTracker.Clear();
+            var now = clock.GetUtcNow();
+            await using var transaction = await db.Database.BeginTransactionAsync(ct);
+            var rows = await select(db, now).ToListAsync(ct);
+            foreach (var row in rows)
+            {
+                lease(row, now);
+            }
+
+            await db.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
+            return rows;
+        }, cancellationToken);
     }
 }

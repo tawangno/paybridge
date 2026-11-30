@@ -26,8 +26,10 @@ public static class ServiceCollectionExtensions
             ?? throw new InvalidOperationException($"ConnectionStrings:{WriteConnectionName} is not configured.");
         var read = configuration.GetConnectionString(ReadConnectionName) ?? write;
 
-        services.AddDbContextFactory<AppDbContext>(o => o.UseNpgsql(write));
-        services.AddDbContextFactory<AppReadOnlyDbContext>(o => o.UseNpgsql(read));
+        // Transient connection failures (dropped pooled connections, failovers) are retried by EF.
+        // Duplicate inserts on an uncertain commit are prevented by the unique indexes on reference/ledger.
+        services.AddDbContextFactory<AppDbContext>(o => o.UseNpgsql(write, n => n.EnableRetryOnFailure(3)));
+        services.AddDbContextFactory<AppReadOnlyDbContext>(o => o.UseNpgsql(read, n => n.EnableRetryOnFailure(3)));
 
         services.AddDataProtection()
             .SetApplicationName("PayBridge")
