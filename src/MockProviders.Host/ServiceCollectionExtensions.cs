@@ -1,5 +1,6 @@
 using MockProviders.Host.Common;
 using MockProviders.Host.MockPayA;
+using MockProviders.Host.MockPayB;
 
 namespace MockProviders.Host;
 
@@ -27,6 +28,9 @@ public static class ServiceCollectionExtensions
 
         services.AddSingleton<MockPayAHandler>();
         services.AddSingleton<ICallbackRequestFactory, MockPayACallbackFactory>();
+
+        services.AddSingleton<MockPayBHandler>();
+        services.AddSingleton<ICallbackRequestFactory, MockPayBCallbackFactory>();
 
         return services;
     }
