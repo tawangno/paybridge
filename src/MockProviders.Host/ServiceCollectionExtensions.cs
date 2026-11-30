@@ -1,4 +1,5 @@
 using MockProviders.Host.Common;
+using MockProviders.Host.MockPayA;
 
 namespace MockProviders.Host;
 
@@ -23,6 +24,9 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<CallbackQueue>();
         services.AddHostedService<CallbackDispatcher>();
         services.AddHttpClient(MockProviderHttp.CallbackClientName, client => client.Timeout = TimeSpan.FromSeconds(10));
+
+        services.AddSingleton<MockPayAHandler>();
+        services.AddSingleton<ICallbackRequestFactory, MockPayACallbackFactory>();
 
         return services;
     }

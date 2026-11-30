@@ -1,4 +1,5 @@
 using MockProviders.Host;
+using MockProviders.Host.MockPayA;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -15,5 +16,12 @@ if (app.Environment.IsDevelopment())
 }
 
 app.MapGet("/", () => Results.Redirect("/swagger")).ExcludeFromDescription();
+
+app.MapMockPayA();
+
+if (app.Environment.IsDevelopment())
+{
+    app.MapMockPayADevTools();
+}
 
 app.Run();
