@@ -52,13 +52,14 @@ public sealed class ApiTestEnvironment : IAsyncLifetime
         _ = Api.Server;
     }
 
-    private readonly List<ApiFactory> _extraFactories = [];
+    private readonly List<IAsyncDisposable> _extraFactories = [];
 
     /// <summary>
     /// Extra API instances live until the collection ends: disposing one mid-run can close pooled
     /// connections that EF Core shares between hosts using the same connection string.
     /// </summary>
-    public ApiFactory Track(ApiFactory factory)
+    public T Track<T>(T factory)
+        where T : IAsyncDisposable
     {
         _extraFactories.Add(factory);
         return factory;
@@ -118,11 +119,13 @@ public sealed class ApiFactory(
     string connectionString,
     MockProvidersFactory mock,
     string? redisConnectionString,
-    Action<IServiceCollection>? configureServices = null) : WebApplicationFactory<Program>
+    Action<IServiceCollection>? configureServices = null,
+    IReadOnlyDictionary<string, string>? settings = null,
+    string environment = "Testing") : WebApplicationFactory<Program>
 {
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
-        builder.UseEnvironment("Testing");
+        builder.UseEnvironment(environment);
 
         // UseSetting (not ConfigureAppConfiguration) so Program.cs sees the values while registering services.
         foreach (var (key, value) in new Dictionary<string, string>
@@ -139,6 +142,11 @@ public sealed class ApiFactory(
             ["GatewayIntegration:MockPayB:Timeout"] = "00:00:02",
             ["Redis:ConnectionString"] = redisConnectionString ?? string.Empty,
         })
+        {
+            builder.UseSetting(key, value);
+        }
+
+        foreach (var (key, value) in settings ?? new Dictionary<string, string>())
         {
             builder.UseSetting(key, value);
         }

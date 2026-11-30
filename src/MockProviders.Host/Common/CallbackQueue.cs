@@ -6,7 +6,7 @@ namespace MockProviders.Host.Common;
 /// Work item for the dispatcher. After the callback delay the transaction becomes SUCCESS and the
 /// callback is delivered <see cref="Deliveries"/> times (0 = settle silently, no callback).
 /// </summary>
-public sealed record CallbackJob(MockTransaction Transaction, int Deliveries);
+public sealed record CallbackJob(MockTransaction Transaction, int Deliveries, string? CorrelationId = null);
 
 /// <summary>Unbounded channel between request handlers and <see cref="CallbackDispatcher"/>.</summary>
 public sealed class CallbackQueue

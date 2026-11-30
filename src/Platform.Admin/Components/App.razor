@@ -8,7 +8,8 @@
     <ResourcePreloader />
     <link rel="stylesheet" href="@Assets["app.css"]" />
     <link rel="stylesheet" href="@Assets["Platform.Admin.styles.css"]" />
-    <ImportMap />
+    @* No <ImportMap />: it is an inline script, which the CSP forbids, and this app loads no JS modules by bare name. *@
+    <link rel="icon" href="data:," />
     <HeadOutlet @rendermode="PageRenderMode" />
 </head>
 

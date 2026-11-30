@@ -18,7 +18,7 @@ public static class TransactionEndpoints
 
     public static IEndpointRouteBuilder MapTransactionEndpoints(this IEndpointRouteBuilder app)
     {
-        var v1 = app.MapGroup("/v1").RequireAuthorization().WithTags("Payments");
+        var v1 = app.MapGroup("/v1").RequireAuthorization().RequireRateLimiting(RateLimiting.TenantRateLimiting.Policy).WithTags("Payments");
 
         v1.MapPost("/payments", (CreateTransactionRequest body, HttpContext http, TransactionCreator creator, CancellationToken ct) =>
                 creator.CreateAsync(MoneyKind.Payment, body, http, ct))

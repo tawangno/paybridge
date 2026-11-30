@@ -21,6 +21,17 @@ var context = await browser.NewContextAsync(new BrowserNewContextOptions
 });
 var page = await context.NewPageAsync();
 
+// Console errors (e.g. Content-Security-Policy violations) are reported; a non-zero exit code flags them.
+var consoleErrors = new List<string>();
+page.Console += (_, message) =>
+{
+    if (message.Type == "error")
+    {
+        consoleErrors.Add(message.Text);
+    }
+};
+page.PageError += (_, error) => consoleErrors.Add(error);
+
 await page.GotoAsync($"{baseUrl}/account/login");
 await page.ScreenshotAsync(new PageScreenshotOptions { Path = Path.Combine(output, "admin-login.png") });
 await page.FillAsync("input[autocomplete=username]", email);
@@ -58,4 +69,9 @@ await ShotAsync("/payments", "admin-payments.png", async () =>
     await page.WaitForSelectorAsync("section.card");
 });
 await ShotAsync("/tenants", "admin-tenants.png");
-return 0;
+
+foreach (var error in consoleErrors)
+{
+    Console.Error.WriteLine("console error: " + error);
+}
+return consoleErrors.Count == 0 ? 0 : 3;

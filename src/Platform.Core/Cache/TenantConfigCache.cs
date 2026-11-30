@@ -2,6 +2,7 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Platform.Core.Data;
+using Platform.Core.Observability;
 using StackExchange.Redis;
 
 namespace Platform.Core.Cache;

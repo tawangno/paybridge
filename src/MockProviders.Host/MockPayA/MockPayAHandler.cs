@@ -79,7 +79,7 @@ public sealed class MockPayAHandler(
             return ProviderErrors.Duplicate(transaction.Reference);
         }
 
-        callbacks.Enqueue(new CallbackJob(transaction, Simulation.CallbackDeliveries(mode)));
+        callbacks.Enqueue(new CallbackJob(transaction, Simulation.CallbackDeliveries(mode), MockCorrelation.From(request.HttpContext)));
 
         if (!await Simulation.HoldIfTimeoutAsync(mode, options.Value.SimulatedTimeout, timeProvider, cancellationToken))
         {

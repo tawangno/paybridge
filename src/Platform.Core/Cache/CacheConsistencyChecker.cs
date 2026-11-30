@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Platform.Core.Data;
+using Platform.Core.Observability;
 using StackExchange.Redis;
 
 namespace Platform.Core.Cache;

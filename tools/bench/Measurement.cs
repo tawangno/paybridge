@@ -3,7 +3,7 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.JSInterop;
-using Platform.Core;
+using Platform.Core.Observability;
 
 namespace PayBridge.Bench;
 

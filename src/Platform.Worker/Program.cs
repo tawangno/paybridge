@@ -1,8 +1,10 @@
 using Platform.Core.Cache;
+using Platform.Core.Observability;
 using Platform.Worker;
 
 var builder = Host.CreateApplicationBuilder(args);
 
+builder.Services.AddPlatformLogging(builder.Configuration, "paybridge-worker", builder.Environment.IsDevelopment());
 builder.Services.AddPlatformWorker(builder.Configuration);
 
 var host = builder.Build();

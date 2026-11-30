@@ -42,7 +42,7 @@ public sealed partial class CallbackDispatcher(
 
             for (var attempt = 1; attempt <= job.Deliveries; attempt++)
             {
-                await DeliverAsync(transaction, attempt, stoppingToken);
+                await DeliverAsync(transaction, attempt, job.CorrelationId, stoppingToken);
             }
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
@@ -57,9 +57,14 @@ public sealed partial class CallbackDispatcher(
         }
     }
 
-    private async Task DeliverAsync(MockTransaction transaction, int attempt, CancellationToken stoppingToken)
+    private async Task DeliverAsync(MockTransaction transaction, int attempt, string? correlationId, CancellationToken stoppingToken)
     {
         using var request = _factories[transaction.Provider].Create(transaction);
+        if (correlationId is not null)
+        {
+            request.Headers.TryAddWithoutValidation(MockCorrelation.HeaderName, correlationId);
+        }
+
         var client = httpClientFactory.CreateClient(MockProviderHttp.CallbackClientName);
         try
         {

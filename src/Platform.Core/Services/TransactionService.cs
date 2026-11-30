@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using Platform.Core.Data;
 using Platform.Core.Entities;
+using Platform.Core.Observability;
 
 namespace Platform.Core.Services;
 
@@ -83,6 +84,7 @@ public sealed class TransactionService(IDbContextFactory<AppDbContext> contexts,
 
         PaymentStateMachine.Transition(entity, PaymentStatus.Pending, clock.GetUtcNow());
         await db.SaveChangesAsync(cancellationToken);
+        PlatformTelemetry.RecordStatus(KindTag(kind), provider, nameof(PaymentStatus.Pending));
         return entity;
     }
 
@@ -115,6 +117,11 @@ public sealed class TransactionService(IDbContextFactory<AppDbContext> contexts,
             try
             {
                 await db.SaveChangesAsync(cancellationToken);
+                if (outcome == ApplyOutcome.Changed)
+                {
+                    PlatformTelemetry.RecordStatus(KindTag(kind), entity.Provider, entity.Status.ToString());
+                }
+
                 return new ApplyResult(outcome, entity);
             }
             catch (Exception ex) when (attempt < MaxAttempts && IsRetryable(ex))
@@ -123,6 +130,8 @@ public sealed class TransactionService(IDbContextFactory<AppDbContext> contexts,
             }
         }
     }
+
+    private static string KindTag(MoneyKind kind) => kind == MoneyKind.Payment ? "payment" : "payout";
 
     private ApplyOutcome Decide(AppDbContext db, MoneyKind kind, MoneyTransaction entity, ProviderUpdate update, bool webhooksEnabled)
     {

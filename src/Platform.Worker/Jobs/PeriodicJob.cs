@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Options;
+using Platform.Core.Observability;
 
 namespace Platform.Worker.Jobs;
 
@@ -33,6 +34,8 @@ public abstract partial class PeriodicJob : BackgroundService
         using var timer = new PeriodicTimer(Interval, Clock);
         do
         {
+            // One correlation id per run: it tags the run's logs and every HTTP call it makes.
+            using var correlation = CorrelationContext.Begin(_logger, CorrelationContext.NewId());
             try
             {
                 await RunOnceAsync(stoppingToken);

@@ -7,10 +7,15 @@ using Platform.Admin.Components.Config;
 using Platform.Admin.Security;
 using Platform.Admin.Services;
 using Platform.Core;
+using Platform.Core.Observability;
+using Serilog;
 
 var builder = WebApplication.CreateBuilder(args);
 
+const string ServiceName = "paybridge-admin";
+builder.Services.AddPlatformLogging(builder.Configuration, ServiceName, builder.Environment.IsDevelopment());
 builder.Services.AddPlatformCore(builder.Configuration);
+builder.Services.AddPlatformObservability(builder.Configuration, ServiceName);
 
 builder.Services.AddDbContext<AdminIdentityDbContext>(o => o.UseNpgsql(
     builder.Configuration.GetConnectionString(Platform.Core.ServiceCollectionExtensions.WriteConnectionName),
@@ -52,6 +57,10 @@ builder.Services.AddRazorComponents().AddInteractiveServerComponents();
 
 var app = builder.Build();
 
+app.UseCorrelationId();
+app.UseSerilogRequestLogging(o => o.GetLevel = RequestLogLevel.For);
+app.UseSecurityHeaders();
+
 if (!app.Environment.IsDevelopment())
 {
     app.UseExceptionHandler("/Error", createScopeForErrors: true);
@@ -83,6 +92,7 @@ app.UseAuthorization();
 app.UseAntiforgery();
 
 app.MapStaticAssets();
+app.MapPlatformHealthChecks();
 app.MapRazorComponents<App>().AddInteractiveServerRenderMode();
 
 app.MapPost("/account/logout", async (SignInManager<IdentityUser> signIn) =>
@@ -101,7 +111,11 @@ app.MapGet("/culture/{culture}", (string culture, string? returnUrl, HttpContext
             new CookieOptions { Expires = DateTimeOffset.UtcNow.AddYears(1), HttpOnly = true, SameSite = SameSiteMode.Lax, IsEssential = true });
     }
 
-    return Results.LocalRedirect(string.IsNullOrEmpty(returnUrl) || !returnUrl.StartsWith('/') ? "/" : returnUrl);
+    // Only same-site paths: "//host" and "/\host" are protocol-relative and would leave the site.
+    return Results.LocalRedirect(IsLocalPath(returnUrl) ? returnUrl! : "/");
 });
 
 app.Run();
+
+static bool IsLocalPath(string? url) =>
+    !string.IsNullOrEmpty(url) && url[0] == '/' && (url.Length == 1 || (url[1] != '/' && url[1] != '\\')) && !url.Any(char.IsControl);
