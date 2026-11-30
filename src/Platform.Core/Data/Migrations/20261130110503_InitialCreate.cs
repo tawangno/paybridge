@@ -51,7 +51,7 @@ namespace Platform.Core.Data.Migrations
                     TenantId = table.Column<Guid>(type: "uuid", nullable: false),
                     Key = table.Column<string>(type: "character varying(128)", maxLength: 128, nullable: false),
                     RequestHash = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
-                    ResponseJson = table.Column<string>(type: "jsonb", nullable: true),
+                    ResponseJson = table.Column<string>(type: "text", nullable: true),
                     ResponseStatusCode = table.Column<int>(type: "integer", nullable: true),
                     CreatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
                 },

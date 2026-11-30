@@ -20,6 +20,9 @@ public sealed class RecordingCallbackHandler : HttpMessageHandler
 
     public IReadOnlyCollection<RecordedCallback> Calls => _calls.ToArray();
 
+    /// <summary>When set, each callback is also delivered to this handler (e.g. the API test server).</summary>
+    public Func<HttpMessageHandler>? ForwardTo { get; set; }
+
     /// <summary>Waits until at least <paramref name="count"/> callbacks match, or the timeout passes.</summary>
     public async Task<IReadOnlyList<RecordedCallback>> WaitForAsync(
         Func<RecordedCallback, bool> predicate,
@@ -55,7 +58,24 @@ public sealed class RecordingCallbackHandler : HttpMessageHandler
             headers,
             body));
 
-        return new HttpResponseMessage(HttpStatusCode.OK);
+        if (ForwardTo is null)
+        {
+            return new HttpResponseMessage(HttpStatusCode.OK);
+        }
+
+        using var forward = new HttpRequestMessage(request.Method, request.RequestUri) { Content = new ByteArrayContent(body) };
+        foreach (var header in request.Headers)
+        {
+            forward.Headers.TryAddWithoutValidation(header.Key, header.Value);
+        }
+
+        foreach (var header in request.Content?.Headers ?? Enumerable.Empty<KeyValuePair<string, IEnumerable<string>>>())
+        {
+            forward.Content.Headers.TryAddWithoutValidation(header.Key, header.Value);
+        }
+
+        using var invoker = new HttpMessageInvoker(ForwardTo(), disposeHandler: true);
+        return await invoker.SendAsync(forward, cancellationToken);
     }
 
     // The handler is shared across HttpClient instances for the lifetime of the test factory.

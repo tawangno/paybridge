@@ -12,7 +12,7 @@ using Platform.Core.Data;
 namespace Platform.Core.Data.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20261130105944_InitialCreate")]
+    [Migration("20261130110503_InitialCreate")]
     partial class InitialCreate
     {
         /// <inheritdoc />
@@ -100,7 +100,7 @@ namespace Platform.Core.Data.Migrations
                         .HasColumnType("character varying(64)");
 
                     b.Property<string>("ResponseJson")
-                        .HasColumnType("jsonb");
+                        .HasColumnType("text");
 
                     b.Property<int?>("ResponseStatusCode")
                         .HasColumnType("integer");

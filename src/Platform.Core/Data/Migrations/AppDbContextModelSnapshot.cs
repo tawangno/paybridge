@@ -97,7 +97,7 @@ namespace Platform.Core.Data.Migrations
                         .HasColumnType("character varying(64)");
 
                     b.Property<string>("ResponseJson")
-                        .HasColumnType("jsonb");
+                        .HasColumnType("text");
 
                     b.Property<int?>("ResponseStatusCode")
                         .HasColumnType("integer");

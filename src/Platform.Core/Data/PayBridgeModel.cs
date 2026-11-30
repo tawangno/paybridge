@@ -62,7 +62,8 @@ internal static class PayBridgeModel
             e.HasKey(x => new { x.TenantId, x.Key });
             e.Property(x => x.Key).HasMaxLength(128);
             e.Property(x => x.RequestHash).HasMaxLength(64);
-            e.Property(x => x.ResponseJson).HasColumnType("jsonb");
+            // text, not jsonb: a replay must return the stored response byte for byte.
+            e.Property(x => x.ResponseJson).HasColumnType("text");
         });
 
         model.Entity<DataProtectionKey>().ToTable("data_protection_keys");
