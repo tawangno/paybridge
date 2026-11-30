@@ -484,3 +484,7 @@ $RECYCLE.BIN/
 # Local environment
 .env
 
+
+# Local-only working notes (not published)
+CLAUDE.md
+docs/PROGRESS.md

@@ -12,8 +12,7 @@ MockPay B, let the whole flow run locally without any real payment service.
 
 ## Running locally
 
-> Placeholder — full instructions arrive as features land (see
-> [docs/PROGRESS.md](docs/PROGRESS.md)).
+> Placeholder — full instructions arrive as features land.
 
 Prerequisites: .NET 10 SDK, Docker.
 
@@ -26,5 +25,4 @@ dotnet test
 
 ## Documentation
 
-- [Progress](docs/PROGRESS.md)
 - [ADR 0001 — Separate protocol layer](docs/adr/0001-separate-protocol-layer.md)
