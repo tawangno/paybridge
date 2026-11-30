@@ -106,6 +106,7 @@ public sealed partial class TenantConfigCache(
         {
             if (await redis.GetWriterAsync(RedisDomain.Config) is { } db)
             {
+                using var span = PlatformTelemetry.StartRedis("DEL", keys.Count);
                 await db.KeyDeleteAsync([.. keys]);
             }
         }
@@ -146,7 +147,13 @@ public sealed partial class TenantConfigCache(
     {
         try
         {
-            return await redis.GetReaderAsync(RedisDomain.Config) is { } db ? (string?)await db.StringGetAsync(key) : null;
+            if (await redis.GetReaderAsync(RedisDomain.Config) is not { } db)
+            {
+                return null;
+            }
+
+            using var span = PlatformTelemetry.StartRedis("GET");
+            return await db.StringGetAsync(key);
         }
         catch (Exception ex) when (ex is RedisException or TimeoutException)
         {
@@ -164,6 +171,7 @@ public sealed partial class TenantConfigCache(
                 return;
             }
 
+            using var span = PlatformTelemetry.StartRedis("SET", 2 + config.Providers.Count);
             var batch = db.CreateBatch();
             var writes = new List<Task>
             {

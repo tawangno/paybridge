@@ -50,7 +50,12 @@ public sealed class CacheConsistencyChecker(
             {
                 cached++;
                 var name = key.ToString();
-                var value = (string?)await db.StringGetAsync(key);
+                string? value;
+                using (PlatformTelemetry.StartRedis("GET"))
+                {
+                    value = await db.StringGetAsync(key);
+                }
+
                 if (value is null)
                 {
                     continue; // expired between scan and read
