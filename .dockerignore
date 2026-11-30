@@ -1,0 +1,15 @@
+# Keep the build context small and free of local state and secrets.
+**/bin/
+**/obj/
+**/TestResults/
+.git/
+.github/
+.vs/
+.vscode/
+.idea/
+.env
+*.user
+docs/
+tests/
+tools/
+scripts/

@@ -54,24 +54,30 @@ async Task ShotAsync(string path, string file, Func<Task>? prepare = null)
     Console.WriteLine($"captured {file}");
 }
 
-await ShotAsync("/", "admin-dashboard.png");
-await ShotAsync("/configuration", "admin-config-editor.png", async () =>
+try
 {
-    await page.ClickAsync("button.item >> nth=0");
-    await page.WaitForSelectorAsync("[data-testid=detail]");
-    var merchant = page.Locator("[data-testid^=merchant-]").First;
-    await merchant.FillAsync(await merchant.InputValueAsync() + "-EDIT");
-    await page.WaitForSelectorAsync("[data-testid=badge-unsaved]");
-});
-await ShotAsync("/payments", "admin-payments.png", async () =>
-{
-    await page.ClickAsync("table button >> nth=0");
-    await page.WaitForSelectorAsync("section.card");
-});
-await ShotAsync("/tenants", "admin-tenants.png");
-
-foreach (var error in consoleErrors)
-{
-    Console.Error.WriteLine("console error: " + error);
+    await ShotAsync("/", "admin-dashboard.png");
+    await ShotAsync("/configuration", "admin-config-editor.png", async () =>
+    {
+        await page.ClickAsync("button.item >> nth=0");
+        await page.WaitForSelectorAsync("[data-testid=detail]");
+        var merchant = page.Locator("[data-testid^=merchant-]").First;
+        await merchant.FillAsync(await merchant.InputValueAsync() + "-EDIT");
+        await page.WaitForSelectorAsync("[data-testid=badge-unsaved]");
+    });
+    await ShotAsync("/payments", "admin-payments.png", async () =>
+    {
+        await page.ClickAsync("table button >> nth=0");
+        await page.WaitForSelectorAsync("section.card");
+    });
+    await ShotAsync("/tenants", "admin-tenants.png");
 }
+finally
+{
+    foreach (var error in consoleErrors)
+    {
+        Console.Error.WriteLine("console error: " + error);
+    }
+}
+
 return consoleErrors.Count == 0 ? 0 : 3;

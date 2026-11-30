@@ -33,6 +33,90 @@ services:
       retries: 10
       start_period: 5s
 
+  # ---------------------------------------------------------------------------------------------------
+  # profile "full": the whole system in containers.   docker compose --profile full up -d --build
+  # Without the profile only PostgreSQL and Redis start (for running the services from an IDE).
+  # The API and mock providers run as Development (Swagger, dev seed, http callbacks) because this stack
+  # is a local demo; Admin and Worker run with production settings.
+  # ---------------------------------------------------------------------------------------------------
+  mock-providers:
+    profiles: ["full"]
+    build:
+      context: .
+      dockerfile: src/MockProviders.Host/Dockerfile
+    restart: unless-stopped
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      MockProviders__MockPayA__Secret: ${MockProviders__MockPayA__Secret:?Set it in .env}
+      MockProviders__MockPayB__Secret: ${MockProviders__MockPayB__Secret:?Set it in .env}
+    ports:
+      - "${MOCK_PORT:-5124}:8080"
+
+  api:
+    profiles: ["full"]
+    build:
+      context: .
+      dockerfile: src/Platform.Api/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      mock-providers: { condition: service_started }
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ConnectionStrings__Postgres: Host=postgres;Port=5432;Database=${POSTGRES_DB:-paybridge};Username=${POSTGRES_USER:-paybridge};Password=${POSTGRES_PASSWORD}
+      Redis__ConnectionString: redis:6379
+      Database__MigrateOnStartup: "true"
+      Api__PublicBaseUrl: http://api:8080/
+      Api__AllowProviderOptions: "true"
+      GatewayIntegration__AllowInsecureCallbackUrl: "true"
+      GatewayIntegration__MockPayA__BaseAddress: http://mock-providers:8080/mockpay-a/
+      GatewayIntegration__MockPayB__BaseAddress: http://mock-providers:8080/mockpay-b/
+      DevSeed__Enabled: "true"
+      DevSeed__ApiKey: ${DEMO_API_KEY:?Set it in .env}
+      DevSeed__SupportApiKey: ${DEMO_SUPPORT_KEY:-}
+      DevSeed__MockPayASecret: ${MockProviders__MockPayA__Secret}
+      DevSeed__MockPayBSecret: ${MockProviders__MockPayB__Secret}
+    ports:
+      - "${API_PORT:-5062}:8080"
+
+  worker:
+    profiles: ["full"]
+    build:
+      context: .
+      dockerfile: src/Platform.Worker/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      mock-providers: { condition: service_started }
+    environment:
+      DOTNET_ENVIRONMENT: Production
+      ConnectionStrings__Postgres: Host=postgres;Port=5432;Database=${POSTGRES_DB:-paybridge};Username=${POSTGRES_USER:-paybridge};Password=${POSTGRES_PASSWORD}
+      Redis__ConnectionString: redis:6379
+      Database__MigrateOnStartup: "true"
+      GatewayIntegration__MockPayA__BaseAddress: http://mock-providers:8080/mockpay-a/
+      GatewayIntegration__MockPayB__BaseAddress: http://mock-providers:8080/mockpay-b/
+
+  admin:
+    profiles: ["full"]
+    build:
+      context: .
+      dockerfile: src/Platform.Admin/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ConnectionStrings__Postgres: Host=postgres;Port=5432;Database=${POSTGRES_DB:-paybridge};Username=${POSTGRES_USER:-paybridge};Password=${POSTGRES_PASSWORD}
+      Redis__ConnectionString: redis:6379
+      Database__MigrateOnStartup: "true"
+      AdminSeed__Email: ${ADMIN_EMAIL:-admin@paybridge.local}
+      AdminSeed__Password: ${ADMIN_PASSWORD:?Set it in .env}
+    ports:
+      - "${ADMIN_PORT:-5282}:8080"
+
 volumes:
   postgres-data:
   redis-data:

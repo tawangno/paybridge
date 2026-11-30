@@ -1,3 +1,4 @@
+using Platform.Core;
 using Platform.Core.Cache;
 using Platform.Core.Observability;
 using Platform.Worker;
@@ -8,6 +9,12 @@ builder.Services.AddPlatformLogging(builder.Configuration, "paybridge-worker", b
 builder.Services.AddPlatformWorker(builder.Configuration);
 
 var host = builder.Build();
+
+if (builder.Configuration.GetValue<bool>("Database:MigrateOnStartup"))
+{
+    // Safe next to the API and Admin doing the same: EF Core takes a database lock while migrating.
+    await host.Services.MigrateDatabaseAsync();
+}
 
 if (args.Contains("consistency-check", StringComparer.OrdinalIgnoreCase))
 {
