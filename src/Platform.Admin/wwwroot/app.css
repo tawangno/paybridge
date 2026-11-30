@@ -103,3 +103,6 @@ code.body { display: block; max-width: 420px; white-space: pre-wrap; word-break:
     .sidebar { width: auto; flex-direction: row; flex-wrap: wrap; }
     .master-detail { grid-template-columns: 1fr; }
 }
+
+h1:focus { outline: none; }
+

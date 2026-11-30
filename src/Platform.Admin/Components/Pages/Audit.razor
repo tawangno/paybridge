@@ -23,7 +23,7 @@ else
             @foreach (var row in rows)
             {
                 <tr>
-                    <td>@row.At.ToString("yyyy-MM-dd HH:mm:ss")</td>
+                    <td>@row.At.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)</td>
                     <td>@row.UserName</td>
                     <td><code>@row.Action</code></td>
                     <td>@row.EntityType <small>@row.EntityId</small></td>

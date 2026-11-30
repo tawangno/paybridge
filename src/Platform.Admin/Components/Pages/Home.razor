@@ -1,4 +1,4 @@
-﻿@page "/"
+@page "/"
 @attribute [Authorize(Policy = AdminRoles.CanView)]
 @inject AdminOperations Operations
 @inject IStringLocalizer<SharedResource> L
@@ -32,7 +32,7 @@ else
             @foreach (var row in totals)
             {
                 <tr>
-                    <td>@row.Day.ToString("yyyy-MM-dd")</td>
+                    <td>@row.Day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</td>
                     <td>@row.Provider</td>
                     <td><span class="status @row.Status.ToLowerInvariant()">@row.Status</span></td>
                     <td class="num">@row.Count.ToString("N0")</td>

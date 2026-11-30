@@ -52,7 +52,7 @@ else
                     <td><span class="status @(tenant.IsActive ? "succeeded" : "failed")">@(tenant.IsActive ? L["Tenants.Active"] : L["Tenants.Disabled"])</span></td>
                     <td class="num">@tenant.EnabledProviders</td>
                     <td>@(tenant.HasWebhook ? "✓" : "—")</td>
-                    <td>@tenant.CreatedAt.ToString("yyyy-MM-dd HH:mm")</td>
+                    <td>@tenant.CreatedAt.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)</td>
                     <td class="actions">
                         @if (canAdminister)
                         {

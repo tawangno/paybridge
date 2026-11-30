@@ -60,7 +60,7 @@ else
                     <td>@row.Provider</td>
                     <td class="num">@row.Amount.ToString("N2") @row.Currency</td>
                     <td><span class="status @row.Status.ToLowerInvariant()">@row.Status</span> @if (row.FailureCode is not null) { <small>@row.FailureCode</small> }</td>
-                    <td>@row.CreatedAt.ToString("yyyy-MM-dd HH:mm:ss")</td>
+                    <td>@row.CreatedAt.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)</td>
                     <td><button type="button" @onclick="() => ShowCallbacksAsync(row)">@L["Transactions.Callbacks"]</button></td>
                 </tr>
             }
@@ -93,7 +93,7 @@ else
                     @foreach (var log in callbacks)
                     {
                         <tr>
-                            <td>@log.ReceivedAt.ToString("yyyy-MM-dd HH:mm:ss")</td>
+                            <td>@log.ReceivedAt.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)</td>
                             <td><span class="status @(log.SignatureValid ? "succeeded" : "failed")">@(log.SignatureValid ? "valid" : "invalid")</span></td>
                             <td>@log.Outcome</td>
                             <td><code class="body">@log.RawBody</code></td>

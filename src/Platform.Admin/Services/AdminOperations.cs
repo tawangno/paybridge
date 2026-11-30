@@ -210,12 +210,13 @@ public sealed class AdminOperations(
         AdminGuard.RequireView(user);
         var since = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(-Math.Clamp(days, 1, 90));
         await using var db = await readContexts.CreateDbContextAsync(ct);
-        return await db.DailyPaymentSummaries
+        var rows = await db.DailyPaymentSummaries
             .Where(s => s.Day >= since)
             .GroupBy(s => new { s.Day, s.Provider, s.Status })
-            .Select(g => new DailyTotal(g.Key.Day, g.Key.Provider, g.Key.Status, g.Sum(x => x.PaymentCount), g.Sum(x => x.TotalAmount)))
+            .Select(g => new { g.Key.Day, g.Key.Provider, g.Key.Status, Count = g.Sum(x => x.PaymentCount), Amount = g.Sum(x => x.TotalAmount) })
             .OrderByDescending(d => d.Day).ThenBy(d => d.Provider).ThenBy(d => d.Status)
             .ToListAsync(ct);
+        return rows.Select(r => new DailyTotal(r.Day, r.Provider, r.Status, r.Count, r.Amount)).ToList();
     }
 
     public async Task<IReadOnlyList<AuditRow>> AuditAsync(ClaimsPrincipal user, int take, CancellationToken ct = default)
