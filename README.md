@@ -154,6 +154,11 @@ cp .env.example .env        # fake demo values; change the passwords if you like
 ./scripts/demo.sh           # = docker compose --profile full up -d --build, then a payment end to end
 ```
 
+![scripts/demo.sh: a payment through MockPay A, settled by the signed callback and read back through the tenant and support APIs](docs/images/demo.gif)
+
+*A real run of `scripts/demo.sh` against the Docker stack, replayed at its recorded timing
+(`scripts/record-demo.sh` + `tools/screenshots/make_gif.py`).*
+
 Or just start the stack:
 
 ```bash
@@ -208,6 +213,9 @@ curl -s "$API/support/v1/payments/ORDER-1001" -H "X-Api-Key: $SUPPORT_KEY"
 Errors are RFC 7807 `application/problem+json`. Requests over the per-key limit get 429 with `Retry-After`.
 
 ## Admin console
+
+![Admin walkthrough: sign in, dashboard, edit a provider account with unsaved-change badge, save, payments with the verified callback log, audit log](docs/images/admin-walkthrough.gif)
+
 
 | | |
 |---|---|
