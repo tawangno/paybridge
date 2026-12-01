@@ -148,9 +148,10 @@ internal static class PayBridgeModel
             e.HasIndex(x => new { x.TenantId, x.Reference }).IsUnique();
             e.HasIndex(x => new { x.Status, x.CreatedAt });
 
-            // Admin list: newest first (unfiltered and deep pages), per-provider date ranges, and
-            // reference prefix search (LIKE 'x%' needs pattern ops under a non-C collation).
-            e.HasIndex(x => x.CreatedAt);
+            // Admin list: newest first with keyset paging on (CreatedAt, Id), per-provider date ranges, and
+            // reference prefix search (LIKE 'x%' needs pattern ops under a non-C collation). New indexes on
+            // these large tables are built CONCURRENTLY so writes are not blocked while they build.
+            e.HasIndex(x => new { x.CreatedAt, x.Id }).IsCreatedConcurrently();
             e.HasIndex(x => new { x.Provider, x.CreatedAt });
             e.HasIndex(x => x.Reference).HasOperators("varchar_pattern_ops");
             e.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);

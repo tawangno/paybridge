@@ -337,11 +337,12 @@ namespace Platform.Core.Data.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("CreatedAt");
-
                     b.HasIndex("Reference");
 
                     NpgsqlIndexBuilderExtensions.HasOperators(b.HasIndex("Reference"), new[] { "varchar_pattern_ops" });
+
+                    b.HasIndex("CreatedAt", "Id")
+                        .HasAnnotation("Npgsql:CreatedConcurrently", true);
 
                     b.HasIndex("Provider", "CreatedAt");
 
@@ -412,11 +413,12 @@ namespace Platform.Core.Data.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("CreatedAt");
-
                     b.HasIndex("Reference");
 
                     NpgsqlIndexBuilderExtensions.HasOperators(b.HasIndex("Reference"), new[] { "varchar_pattern_ops" });
+
+                    b.HasIndex("CreatedAt", "Id")
+                        .HasAnnotation("Npgsql:CreatedConcurrently", true);
 
                     b.HasIndex("Provider", "CreatedAt");
 

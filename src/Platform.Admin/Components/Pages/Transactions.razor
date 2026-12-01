@@ -68,11 +68,11 @@ else
     </table>
 
     <nav class="pager" aria-label="@L["Common.Pages"]">
-        <button type="button" disabled="@(result.Page <= 1)" @onclick="() => GoAsync(result.Page - 1)">‹</button>
+        <button type="button" disabled="@(cursors.Count <= 1)" @onclick="NewerAsync">‹</button>
         <span>@(result.TotalIsCapped
-            ? L["Common.PageOfMany", result.Page, result.TotalCount.ToString("N0")]
-            : L["Common.PageOf", result.Page, result.PageCount, result.TotalCount])</span>
-        <button type="button" disabled="@(!result.HasNext)" @onclick="() => GoAsync(result.Page + 1)">›</button>
+            ? L["Common.PageOfMany", cursors.Count, result.TotalCount.ToString("N0")]
+            : L["Common.PageOf", cursors.Count, result.PageCount, result.TotalCount])</span>
+        <button type="button" disabled="@(!result.HasNext)" @onclick="OlderAsync">›</button>
     </nav>
 }
 
@@ -111,6 +111,9 @@ else
     private static readonly string[] Statuses = ["Created", "Pending", "Succeeded", "Failed", "Expired"];
 
     private PagedResult<TransactionRow>? result;
+
+    // Cursor that produced each page visited so far (null = newest page); Count is the current page number.
+    private readonly List<string?> cursors = [null];
     private IReadOnlyList<CallbackLogRow> callbacks = [];
     private TransactionRow? callbacksFor;
     private ClaimsPrincipal user = new();
@@ -131,13 +134,31 @@ else
     {
         user = (await Auth).User;
         callbacksFor = null;
-        await GoAsync(1);
+        await SearchAsync();
     }
 
-    private Task SearchAsync() => GoAsync(1);
+    private Task SearchAsync()
+    {
+        cursors.Clear();
+        cursors.Add(null);
+        return LoadAsync();
+    }
 
-    private async Task GoAsync(int page) =>
-        result = await Operations.SearchTransactionsAsync(user, new TransactionFilter(Kind, NullIfEmpty(status), NullIfEmpty(provider), from, to, NullIfEmpty(reference), page));
+    private Task OlderAsync()
+    {
+        cursors.Add(result?.NextCursor);
+        return LoadAsync();
+    }
+
+    private Task NewerAsync()
+    {
+        cursors.RemoveAt(cursors.Count - 1);
+        return LoadAsync();
+    }
+
+    private async Task LoadAsync() =>
+        result = await Operations.SearchTransactionsAsync(
+            user, new TransactionFilter(Kind, NullIfEmpty(status), NullIfEmpty(provider), from, to, NullIfEmpty(reference), cursors[^1]));
 
     private async Task ShowCallbacksAsync(TransactionRow row)
     {

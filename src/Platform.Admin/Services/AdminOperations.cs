@@ -174,7 +174,6 @@ public sealed class AdminOperations(
     {
         AdminGuard.RequireView(user);
         ArgumentNullException.ThrowIfNull(filter);
-        var page = Math.Max(1, filter.Page);
         var size = Math.Clamp(filter.PageSize, 5, 100);
 
         await using var db = await readContexts.CreateDbContextAsync(ct);
@@ -214,14 +213,25 @@ public sealed class AdminOperations(
             total = CountCap;
         }
 
-        // Page first, then names: a tenant-name subquery inside the projection would run for every row
-        // the database skips over with OFFSET, not just for the rows on the page.
+        // Keyset paging: continue strictly after the previous page's last row (CreatedAt, then Id, descending),
+        // which the (CreatedAt, Id) index serves directly, however deep the page. An unreadable cursor starts over.
+        if (TransactionCursor.TryParse(filter.After, out var afterCreatedAt, out var afterId))
+        {
+            // "CreatedAt <= c AND (...)" rather than a plain OR: Postgres turns the first condition into the
+            // index start point; with only the OR it walks every newer row first (10,103 blocks vs 30 at row 10,000).
+            query = query.Where(t => t.CreatedAt <= afterCreatedAt && (t.CreatedAt < afterCreatedAt || t.Id.CompareTo(afterId) < 0));
+        }
+
+        // Page first, then names (one query for the page's distinct tenants, not a subquery per row).
+        // One extra row tells whether an older page exists.
         var rows = await query
             .OrderByDescending(t => t.CreatedAt)
-            .Skip((page - 1) * size)
-            .Take(size)
-            .Select(t => new { t.TenantId, t.Reference, t.Amount, t.Currency, t.Provider, t.Status, t.ProviderTxnId, t.FailureCode, t.CreatedAt, t.UpdatedAt })
+            .ThenByDescending(t => t.Id)
+            .Take(size + 1)
+            .Select(t => new { t.Id, t.TenantId, t.Reference, t.Amount, t.Currency, t.Provider, t.Status, t.ProviderTxnId, t.FailureCode, t.CreatedAt, t.UpdatedAt })
             .ToListAsync(ct);
+        var next = rows.Count > size ? TransactionCursor.Format(rows[size - 1].CreatedAt, rows[size - 1].Id) : null;
+        rows = rows.Take(size).ToList();
 
         var tenantIds = rows.Select(r => r.TenantId).Distinct().ToList();
         var names = tenantIds.Count == 0
@@ -232,7 +242,7 @@ public sealed class AdminOperations(
                 t.Reference, t.Amount, t.Currency, t.Provider, t.Status.ToString(), t.ProviderTxnId, t.FailureCode, t.CreatedAt, t.UpdatedAt))
             .ToList();
 
-        return new PagedResult<TransactionRow>(items, page, size, total, capped);
+        return new PagedResult<TransactionRow>(items, size, total, capped, next);
     }
 
     /// <summary>Callback log entries whose (truncated) body mentions the reference.</summary>

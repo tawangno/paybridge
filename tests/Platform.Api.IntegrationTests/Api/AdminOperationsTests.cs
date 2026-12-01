@@ -51,6 +51,33 @@ public sealed class AdminOperationsTests(ApiTestEnvironment env)
     }
 
     [Fact]
+    public async Task Keyset_pages_cover_every_row_once_newest_first()
+    {
+        using var tenant = await env.CreateTenantAsync();
+        var prefix = "KEY-" + Guid.NewGuid().ToString("N")[..8] + "-";
+        for (var i = 0; i < 7; i++)
+        {
+            using var created = await tenant.CreateAsync("/v1/payments", new { reference = prefix + i, amount = 1m + i, currency = "THB", provider = "mockpay-b" });
+            created.StatusCode.Should().Be(HttpStatusCode.Created);
+        }
+
+        var operations = Operations();
+        var first = await operations.SearchTransactionsAsync(Operator, new Admin.TransactionFilter(Reference: prefix, PageSize: 5));
+        var second = await operations.SearchTransactionsAsync(Operator, new Admin.TransactionFilter(Reference: prefix, PageSize: 5, After: first.NextCursor));
+
+        first.TotalCount.Should().Be(7);
+        first.Items.Should().HaveCount(5);
+        first.NextCursor.Should().NotBeNull();
+        second.Items.Should().HaveCount(2);
+        second.NextCursor.Should().BeNull("the second page is the last");
+        var all = first.Items.Concat(second.Items).ToList();
+        all.Select(r => r.Reference).Should().OnlyHaveUniqueItems().And.HaveCount(7);
+        all.Select(r => r.CreatedAt).Should().BeInDescendingOrder();
+        (await operations.SearchTransactionsAsync(Operator, new Admin.TransactionFilter(Reference: prefix, PageSize: 5, After: "garbage")))
+            .Items.Should().HaveCount(5, "an unreadable cursor starts from the newest page");
+    }
+
+    [Fact]
     public async Task Saving_config_keeps_blank_secrets_never_exposes_them_and_masks_the_audit()
     {
         using var tenant = await env.CreateTenantAsync();

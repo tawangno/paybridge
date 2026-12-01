@@ -8,21 +8,27 @@ public class PagedResultTests
     private static IReadOnlyList<int> Rows(int count) => Enumerable.Range(0, count).ToList();
 
     [Fact]
-    public void Exact_total_drives_the_page_count()
+    public void Page_count_comes_from_the_total_and_next_from_the_cursor()
     {
-        var last = new PagedResult<int>(Rows(5), Page: 3, PageSize: 25, TotalCount: 55);
+        var page = new PagedResult<int>(Rows(25), PageSize: 25, TotalCount: 55, NextCursor: "c");
 
-        last.PageCount.Should().Be(3);
-        last.HasNext.Should().BeFalse();
-        (last with { Page = 2, Items = Rows(25) }).HasNext.Should().BeTrue();
+        page.PageCount.Should().Be(3);
+        page.HasNext.Should().BeTrue();
+        (page with { NextCursor = null }).HasNext.Should().BeFalse();
     }
 
     [Fact]
-    public void Capped_total_keeps_paging_while_pages_are_full()
+    public void Cursor_round_trips_and_rejects_garbage()
     {
-        var capped = new PagedResult<int>(Rows(25), Page: 400, PageSize: 25, TotalCount: AdminOperations.CountCap, TotalIsCapped: true);
+        var createdAt = new DateTimeOffset(2026, 12, 1, 5, 30, 0, 123, TimeSpan.Zero);
+        var id = Guid.CreateVersion7(createdAt);
 
-        capped.HasNext.Should().BeTrue("there are more rows than the count reports");
-        (capped with { Items = Rows(7) }).HasNext.Should().BeFalse("a short page is the last one");
+        TransactionCursor.TryParse(TransactionCursor.Format(createdAt, id), out var at, out var parsedId).Should().BeTrue();
+        at.Should().Be(createdAt);
+        parsedId.Should().Be(id);
+        foreach (var bad in new[] { null, "", "x.y", "123", "-1." + id.ToString("N"), "99999999999999999999." + id.ToString("N") })
+        {
+            TransactionCursor.TryParse(bad, out _, out _).Should().BeFalse(bad);
+        }
     }
 }

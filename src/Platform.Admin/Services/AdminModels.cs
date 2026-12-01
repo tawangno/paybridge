@@ -64,7 +64,7 @@ public sealed record TransactionFilter(
     DateOnly? From = null,
     DateOnly? To = null,
     string? Reference = null,
-    int Page = 1,
+    string? After = null,
     int PageSize = 25);
 
 public sealed record TransactionRow(
@@ -80,12 +80,41 @@ public sealed record TransactionRow(
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt);
 
+/// <summary>One page of a newest-first list, paged by keyset (see <see cref="TransactionCursor"/>).</summary>
 /// <param name="TotalIsCapped">True when there are more than <paramref name="TotalCount"/> rows (the count stopped at the cap).</param>
-public sealed record PagedResult<T>(IReadOnlyList<T> Items, int Page, int PageSize, int TotalCount, bool TotalIsCapped = false)
+/// <param name="NextCursor">Pass as <c>After</c> to get the next (older) page; null on the last page.</param>
+public sealed record PagedResult<T>(IReadOnlyList<T> Items, int PageSize, int TotalCount, bool TotalIsCapped = false, string? NextCursor = null)
 {
     public int PageCount => Math.Max(1, (int)Math.Ceiling(TotalCount / (double)PageSize));
 
-    public bool HasNext => TotalIsCapped ? Items.Count == PageSize : Page < PageCount;
+    public bool HasNext => NextCursor is not null;
+}
+
+/// <summary>
+/// Position in a list ordered by CreatedAt, then Id, both descending: the last row of a page. The next page
+/// starts strictly after it, so the database seeks with the index instead of skipping rows with OFFSET.
+/// </summary>
+public static class TransactionCursor
+{
+    public static string Format(DateTimeOffset createdAt, Guid id) =>
+        string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{createdAt.UtcTicks}.{id:N}");
+
+    public static bool TryParse(string? cursor, out DateTimeOffset createdAt, out Guid id)
+    {
+        createdAt = default;
+        id = default;
+        var parts = cursor?.Split('.') ?? [];
+        if (parts.Length != 2 ||
+            !long.TryParse(parts[0], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var ticks) ||
+            ticks < DateTimeOffset.MinValue.UtcTicks || ticks > DateTimeOffset.MaxValue.UtcTicks ||
+            !Guid.TryParseExact(parts[1], "N", out id))
+        {
+            return false;
+        }
+
+        createdAt = new DateTimeOffset(ticks, TimeSpan.Zero);
+        return true;
+    }
 }
 
 public sealed record CallbackLogRow(long Id, string Provider, bool SignatureValid, string? Outcome, DateTimeOffset ReceivedAt, DateTimeOffset? ProcessedAt, string RawBody);

@@ -63,7 +63,8 @@ internal static class Program
         }
 
         var tenantIds = await TenantIdsAsync(services);
-        var scenarios = Scenarios(services, tenantIds)
+        var page400 = await CursorBeforeRowAsync(services, 9_976); // page 400 of 25 = rows 9,976-10,000
+        var scenarios = Scenarios(services, tenantIds, page400)
             .Where(s => only is null || s.Name.StartsWith(only, StringComparison.Ordinal))
             .ToList();
 
@@ -86,7 +87,7 @@ internal static class Program
         return 0;
     }
 
-    private static IEnumerable<Scenario> Scenarios(ServiceProvider services, IReadOnlyList<Guid> tenants)
+    private static IEnumerable<Scenario> Scenarios(ServiceProvider services, IReadOnlyList<Guid> tenants, string page400Cursor)
     {
         var editTenants = tenants.Take(100).ToList();
 
@@ -135,7 +136,7 @@ internal static class Program
             ("payments.filter-status", new TransactionFilter(Status: "Pending")),
             ("payments.filter-provider-7d", new TransactionFilter(Provider: "mockpay-b", From: DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-7)), To: DateOnly.FromDateTime(DateTime.UtcNow))),
             ("payments.filter-reference", new TransactionFilter(Reference: "SEED-0099")),
-            ("payments.page-400", new TransactionFilter(Page: 400)),
+            ("payments.page-400", new TransactionFilter(After: page400Cursor)),
         })
         {
             yield return new Scenario(name, $"SearchTransactions {Describe(filter)}", async run =>
@@ -214,6 +215,15 @@ internal static class Program
         return services.BuildServiceProvider();
     }
 
+    /// <summary>Cursor of the row just before <paramref name="row"/> (1-based) in the newest-first list (untimed setup).</summary>
+    private static async Task<string> CursorBeforeRowAsync(IServiceProvider services, int row)
+    {
+        await using var db = await services.GetRequiredService<IDbContextFactory<AppReadOnlyDbContext>>().CreateDbContextAsync();
+        var last = await db.Payments.OrderByDescending(p => p.CreatedAt).ThenByDescending(p => p.Id)
+            .Skip(row - 2).Select(p => new { p.CreatedAt, p.Id }).FirstAsync();
+        return TransactionCursor.Format(last.CreatedAt, last.Id);
+    }
+
     private static async Task<IReadOnlyList<Guid>> TenantIdsAsync(IServiceProvider services)
     {
         await using var db = await services.GetRequiredService<IDbContextFactory<AppReadOnlyDbContext>>().CreateDbContextAsync();
@@ -288,7 +298,7 @@ internal static class Program
             f.Provider is null ? null : $"provider={f.Provider}",
             f.From is null ? null : "last 7 days",
             f.Reference is null ? null : $"reference starts with {f.Reference}",
-            f.Page == 1 ? null : $"page {f.Page}",
+            f.After is null ? null : "page 400 (rows 9,976-10,000) via keyset cursor",
         }.Where(s => s is not null));
 
     private static string? Arg(string[] args, string name)
