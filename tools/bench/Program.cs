@@ -160,6 +160,12 @@ internal static class Program
             Before: () => ClearCacheAsync(services));
 
         yield return new Scenario(
+            "cache.warm-1000",
+            "Warm the cache for all 1,000 tenants at once (TenantConfigCache.WarmAsync: chunks of 500, pipelined writes)",
+            async run => _ = await services.GetRequiredService<TenantConfigCache>().WarmAsync(CancellationToken.None),
+            Before: () => ClearCacheAsync(services));
+
+        yield return new Scenario(
             "cache.consistency-check",
             "consistency-check over a fully cached Redis (1,000 configs + their index keys)",
             async run => _ = await services.GetRequiredService<CacheConsistencyChecker>().CheckAsync(CancellationToken.None),

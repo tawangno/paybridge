@@ -44,6 +44,39 @@ public sealed class CacheTests(ApiTestEnvironment env)
     }
 
     [Fact]
+    public async Task Warm_up_caches_every_tenant_with_its_index_keys_in_batches_and_matches_the_database()
+    {
+        using var first = await env.CreateTenantAsync();
+        using var second = await env.CreateTenantAsync();
+        var cache = Service<TenantConfigCache>();
+        await cache.InvalidateAsync(first.TenantId);
+        await cache.InvalidateAsync(second.TenantId);
+
+        var warmed = await cache.WarmAsync(CancellationToken.None, chunkSize: 1); // one tenant per chunk: exercises paging
+
+        warmed.Should().BeGreaterThanOrEqualTo(2);
+        var redis = await RedisAsync();
+        foreach (var tenant in new[] { first, second })
+        {
+            (await redis.KeyExistsAsync(TenantConfigCache.ConfigKey(tenant.TenantId))).Should().BeTrue();
+            (await redis.KeyExistsAsync(TenantConfigCache.MerchantIndexKey("mockpay-a", tenant.MerchantA))).Should().BeTrue();
+        }
+
+        var report = await Service<CacheConsistencyChecker>().CheckAsync(CancellationToken.None);
+        report.Differences.Where(d => d.Key.Contains(first.TenantId.ToString("N"), StringComparison.Ordinal)).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Warm_up_without_redis_does_nothing_and_does_not_throw()
+    {
+        var api = env.Track(new ApiFactory(env.ConnectionString, env.Mock, "localhost:1,connectTimeout=500"));
+
+        var warmed = await api.Services.GetRequiredService<TenantConfigCache>().WarmAsync(CancellationToken.None);
+
+        warmed.Should().Be(0);
+    }
+
+    [Fact]
     public async Task Rotated_api_key_takes_effect_immediately()
     {
         using var tenant = await env.CreateTenantAsync();

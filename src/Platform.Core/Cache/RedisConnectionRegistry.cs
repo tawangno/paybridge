@@ -25,6 +25,9 @@ public sealed class RedisOptions
 
     /// <summary>How long a command may wait before the caller falls back to the database.</summary>
     public TimeSpan CommandTimeout { get; set; } = TimeSpan.FromMilliseconds(500);
+
+    /// <summary>Fill the tenant config cache in the background when the host starts (see <c>CacheWarmupService</c>).</summary>
+    public bool WarmOnStartup { get; set; }
 }
 
 public sealed class RedisEndpointOptions

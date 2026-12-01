@@ -192,30 +192,81 @@ public sealed partial class TenantConfigCache(
         }
     }
 
-    private async Task StoreAsync(TenantConfig config)
+    /// <summary>
+    /// Loads every tenant's config from the database in chunks (two queries per chunk) and writes each chunk
+    /// to Redis in one pipelined batch, so startup does not pay one database and Redis round trip per tenant
+    /// on the first requests. Returns how many tenants were cached; stops early if Redis is unavailable.
+    /// </summary>
+    public async Task<int> WarmAsync(CancellationToken cancellationToken, int chunkSize = 500)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(chunkSize, 1);
+        if (!redis.IsConfigured(RedisDomain.Config))
+        {
+            return 0;
+        }
+
+        var warmed = 0;
+        Guid? after = null;
+        while (true)
+        {
+            List<Guid> ids;
+            await using (var db = await readContexts.CreateDbContextAsync(cancellationToken))
+            {
+                ids = await db.Tenants
+                    .Where(t => after == null || t.Id.CompareTo(after.Value) > 0)
+                    .OrderBy(t => t.Id)
+                    .Select(t => t.Id)
+                    .Take(chunkSize)
+                    .ToListAsync(cancellationToken);
+            }
+
+            if (ids.Count == 0)
+            {
+                return warmed;
+            }
+
+            var configs = await LoadManyFromDatabaseAsync(ids, cancellationToken);
+            if (!await StoreManyAsync(configs.Values))
+            {
+                return warmed;
+            }
+
+            warmed += configs.Count;
+            after = ids[^1];
+        }
+    }
+
+    private Task StoreAsync(TenantConfig config) => StoreManyAsync([config]);
+
+    /// <summary>Writes configs and their index keys in one pipelined batch; false if Redis failed.</summary>
+    private async Task<bool> StoreManyAsync(IReadOnlyCollection<TenantConfig> configs)
     {
         try
         {
             if (await redis.GetWriterAsync(RedisDomain.Config) is not { } db)
             {
-                return;
+                return false;
             }
 
-            using var span = PlatformTelemetry.StartRedis("SET", 2 + config.Providers.Count);
+            using var span = PlatformTelemetry.StartRedis("SET", configs.Sum(c => 2 + c.Providers.Count));
             var batch = db.CreateBatch();
-            var writes = new List<Task>
+            var writes = new List<Task>();
+            foreach (var config in configs)
             {
-                batch.StringSetAsync(ConfigKey(config.TenantId), Serialize(config), Ttl),
-                batch.StringSetAsync(ApiKeyIndexKey(config.ApiKeyHash), config.TenantId.ToString("N"), Ttl),
-            };
-            writes.AddRange(config.Providers.Select(p =>
-                (Task)batch.StringSetAsync(MerchantIndexKey(p.Provider, p.MerchantId), config.TenantId.ToString("N"), Ttl)));
+                writes.Add(batch.StringSetAsync(ConfigKey(config.TenantId), Serialize(config), Ttl));
+                writes.Add(batch.StringSetAsync(ApiKeyIndexKey(config.ApiKeyHash), config.TenantId.ToString("N"), Ttl));
+                writes.AddRange(config.Providers.Select(p =>
+                    (Task)batch.StringSetAsync(MerchantIndexKey(p.Provider, p.MerchantId), config.TenantId.ToString("N"), Ttl)));
+            }
+
             batch.Execute();
             await Task.WhenAll(writes);
+            return true;
         }
         catch (Exception ex) when (ex is RedisException or TimeoutException)
         {
             LogWriteFailed(logger, ex);
+            return false;
         }
     }
 

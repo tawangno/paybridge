@@ -23,6 +23,7 @@ builder.Services.AddGatewayIntegration(o => builder.Configuration.GetSection("Ga
 builder.Services.AddProviderMetrics<MockPayAApiClient>(MockPayAApiClient.ProviderName);
 builder.Services.AddProviderMetrics<MockPayBApiClient>(MockPayBApiClient.ProviderName);
 builder.Services.AddTenantRateLimiting(builder.Configuration);
+builder.Services.AddHostedService<Platform.Core.Cache.CacheWarmupService>();
 
 builder.Services.AddOptions<ApiOptions>()
     .Bind(builder.Configuration.GetSection("Api"))
