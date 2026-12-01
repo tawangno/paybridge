@@ -261,12 +261,16 @@ fix was measured separately with `tools/bench` (median of 7 runs, time split int
 
 | Scenario | Before | After | Fix |
 |---|---:|---:|---|
-| Payments page (1M rows, page 1) | 253 ms | 25 ms | projection without per-row subquery + `CreatedAt` index |
-| Payments page 400 | 266 ms | 27 ms | same |
-| Filter by provider, last 7 days | 54 ms | 3.8 ms | `(Provider, CreatedAt)` index |
-| Reference prefix search | 47 ms | 6.7 ms | `varchar_pattern_ops` index |
-| Cache consistency check (1,000 tenants) | 5,423 ms | 416 ms | bulk DB reads + Redis `MGET` instead of N+1 |
-| Save config of 100 tenants | 1,781 ms | 1,153 ms | one batch per tenant instead of N+1 |
+| Payments page (1M rows, page 1) | 253 ms | 4.3 ms | no per-row subquery, `(CreatedAt, Id)` index, count capped at 10,000 |
+| Payments page 400 | 266 ms | 3.4 ms | same, plus keyset paging instead of OFFSET |
+| Filter by provider, last 7 days | 54 ms | 3.2 ms | `(Provider, CreatedAt)` index |
+| Reference prefix search | 47 ms | 6.9 ms | `varchar_pattern_ops` index (and a small unexplained regression, see benchmark) |
+| Cache consistency check (1,000 tenants) | 5,423 ms | 379 ms | bulk DB reads + Redis `MGET` instead of N+1 |
+| 1,000 cold cache misses | 2,697 ms | 1,754 ms | one query per miss instead of two |
+| Save config of 100 tenants | 1,781 ms | 1,046 ms | one batch per tenant instead of N+1 |
+
+"Before" is the first baseline; "After" is the last run of round 2. The dataset was reloaded between rounds,
+so the two columns come from different loads of the same 1,000,000-payment data.
 
 Machine, method, raw results, per-commit numbers and what is still not fixed:
 **[docs/benchmark.md](docs/benchmark.md)**.
@@ -297,8 +301,9 @@ These are deliberate scope limits of a portfolio project, not oversights:
 - **Daily reconciliation covers payments only**; payouts are recovered by the poller and the expiry job but
   are not part of the daily report.
 - **The Worker has no HTTP endpoint**, so it has no `/health` probes; use the process or container status.
-- Performance items that are measured but not fixed yet (count on very large pages, OFFSET paging, cold
-  cache misses) are listed in [docs/benchmark.md](docs/benchmark.md#not-fixed-yet).
+- Performance items that are measured but not fixed yet (an unexplained regression of the reference prefix
+  search, cold cache misses at startup, the editor list at very large tenant counts) are listed in
+  [docs/benchmark.md](docs/benchmark.md#not-fixed-yet).
 
 ## Running from source
 

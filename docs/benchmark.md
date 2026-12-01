@@ -115,24 +115,54 @@ Bold marks the step that targeted the scenario. Other differences between column
    `varchar_pattern_ops` (a `LIKE 'x%'` prefix search cannot use a plain btree under the `en_US.utf8`
    collation) on payments and payouts.
 
+## Round 2 (2026-12-01)
+
+Three of the items left open after round 1, fixed one commit at a time on the same 1,000,000 payments.
+Column 6 is a fresh "before" measurement of `main` at that point. The dataset was reloaded between the
+rounds (same generator and seed, dates relative to the new load, payouts and audit rows added), so compare
+numbers within a round, not across rounds. Median of 7 runs, ms.
+
+| Scenario | 6 · before | 7 · capped count | 8 · keyset paging | 9 · one-query config | Change |
+|---|---:|---:|---:|---:|---:|
+| `payments.page` | **19.5** | **3.8** | 4.1 | 4.3 | −78 % |
+| `payments.page-400` (rows 9,976–10,000) | **24.9** | **7.5** | **2.9** | 3.4 | −86 % |
+| `payments.filter-status` | 5.2 | 2.8 | 3.0 | 2.8 | −46 % |
+| `payments.filter-provider-7d` | 3.8 | 3.3 | 3.1 | 3.2 | about the same |
+| `payments.filter-reference` | 4.2 | 4.3 | 6.7 | 6.9 | **+64 %, see below** |
+| `cache.cold-1000` | **2,362** | 2,366 | 2,320 | **1,754** | −26 % (2,000 → 1,000 DB commands) |
+| `editor.save-100` | 1,136 | 1,134 | 1,169 | 1,046 | noise |
+| `cache.consistency-check` | 417 | 383 | 375 | 379 | noise |
+
+7. **Capped count** (`aabb5b5`). The total stops at 10,001 rows (`COUNT(*)` over a `LIMIT`ed subquery). Above
+   10,000 the pager shows "more than 10,000 items" and keeps paging while pages are full. The unfiltered
+   count had been most of the page time.
+8. **Keyset paging** (`16ce78e`). Pages continue after the previous page's last `(CreatedAt, Id)` instead of
+   using OFFSET, served by a new `(CreatedAt, Id)` index (replacing `(CreatedAt)`), so page 400 costs the
+   same as page 1. The predicate is written `CreatedAt <= c AND (CreatedAt < c OR Id < id)`. With only the
+   `OR`, Postgres used it as a filter and walked every newer row first: `EXPLAIN (ANALYZE, BUFFERS)` showed
+   10,103 buffers against 30. The migration builds the new indexes `CONCURRENTLY` before dropping the old
+   ones `CONCURRENTLY`.
+9. **One query per cache miss** (`129871c`). The tenant and its accounts come back in one query instead of
+   two.
+
+**Reference prefix regression (not explained).** `payments.filter-reference` went from about 4.3 to 6.7–8.4 ms
+with step 8, repeatedly (two extra runs of 15: 8.4 ms each). Running the old and the new page query as
+prepared statements with the same parameters gives the same plan (bitmap scan on the `Reference` index,
+top-N sort of 10,000 matches) and the same server time, 3.4 ms. The capped count is 1.5 ms. So the plan
+does not explain the extra time, and the cause is not isolated yet.
+
 ## Not fixed yet
 
-- **`COUNT(*)` for the total on unfiltered pages.** Almost all of the remaining 25 ms of `payments.page` is
-  the count over 1,000,000 rows: with `EXPLAIN ANALYZE` the page query itself takes 1.4 ms (backward index
-  scan, 25 rows) and the count about 29 ms (parallel seq scan; the figure includes EXPLAIN's own
-  instrumentation overhead). It grows with the table. Options: show "10,000+" past a cap, use the
-  planner estimate, or count from `daily_payment_summary`.
-- **OFFSET paging.** Page 400 is fine now (27 ms) but OFFSET still walks every skipped index entry. Keyset
-  paging (`WHERE CreatedAt < last seen`) would keep deep pages constant.
-- **`cache.cold-1000` (2.4 s).** A cold miss costs 2 queries (tenant, then accounts) and 2 Redis calls (GET,
-  then a pipelined SET). That is the per-request cache-aside pattern and was left as is; folding the two
-  queries into one and warming the cache in bulk at startup are the next steps if cold starts matter.
-- **Editor list.** `editor.open` renders all 1,000 tenants (12 ms). Not a problem at this size; at tens of
+- **Reference prefix regression** described above.
+- **Cold cache misses.** Each miss is still 1 query plus 2 Redis calls (GET, then a pipelined SET): 1.75 s
+  for 1,000 sequential misses. Warming the cache in bulk at startup would help if cold starts matter.
+- **Editor list.** `editor.open` renders all 1,000 tenants (about 10 ms). That is fine at this size; at tens of
   thousands of tenants the list needs server-side search and `Virtualize`.
-- **Index builds.** The migration creates indexes with plain `CREATE INDEX`, which blocks writes to the
-  table while it runs. On a live database these should be created `CONCURRENTLY` outside a transaction.
-- **No `(TenantId, CreatedAt)` index.** The ADR 0002 query combines two bitmap index scans instead
-  (17–25 ms for the busiest tenant, depending on what is already in shared buffers); a composite index would make per-tenant history cheaper.
+- **Older index migrations** (`AddTransactionListIndexes`) used plain `CREATE INDEX`. They were already
+  applied and are left unchanged. New index migrations use `CONCURRENTLY`, as `KeysetPagingIndexes` does.
+- **No `(TenantId, CreatedAt)` index.** It would make the ADR 0002 per-tenant history query cheaper (17–25 ms
+  for the busiest tenant). No product query filters payments by tenant and date today, so it was not
+  added: an unused index only slows down writes.
 
 ## Reproduce
 
