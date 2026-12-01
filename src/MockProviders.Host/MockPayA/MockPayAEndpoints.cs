@@ -5,7 +5,7 @@ namespace MockProviders.Host.MockPayA;
 
 public static class MockPayAEndpoints
 {
-    private const string FormContentType = "application/x-www-form-urlencoded";
+    private const string JsonContentType = "application/json";
 
     public static IEndpointRouteBuilder MapMockPayA(this IEndpointRouteBuilder app)
     {
@@ -13,8 +13,8 @@ public static class MockPayAEndpoints
 
         group.MapPost("/payments", (HttpRequest request, MockPayAHandler handler, CancellationToken ct) =>
                 handler.CreateAsync(TransactionKind.Payment, request, ct))
-            .WithSummary("Create a payment (form-urlencoded, signed with sign)")
-            .Accepts<MockPayACreateForm>(FormContentType)
+            .WithSummary("Create a payment (JSON, signed with the sign field)")
+            .Accepts<MockPayACreateRequest>(JsonContentType)
             .Produces<MockPayAResponse>()
             .Produces<ProviderError>(StatusCodes.Status400BadRequest)
             .Produces<ProviderError>(StatusCodes.Status401Unauthorized)
@@ -42,8 +42,8 @@ public static class MockPayAEndpoints
 
         group.MapPost("/payouts", (HttpRequest request, MockPayAHandler handler, CancellationToken ct) =>
                 handler.CreateAsync(TransactionKind.Payout, request, ct))
-            .WithSummary("Create a payout (form-urlencoded, signed with sign)")
-            .Accepts<MockPayACreateForm>(FormContentType)
+            .WithSummary("Create a payout (JSON, signed with the sign field)")
+            .Accepts<MockPayACreateRequest>(JsonContentType)
             .Produces<MockPayAResponse>()
             .Produces<ProviderError>(StatusCodes.Status400BadRequest)
             .Produces<ProviderError>(StatusCodes.Status401Unauthorized)

@@ -41,7 +41,7 @@ public class MockPayAApiClientTests
         new(TestData.Client(handler, "mockpay-a"), TestData.Options(timeout), _logs);
 
     [Fact]
-    public async Task Create_payment_sends_spec_signed_form_and_maps_success()
+    public async Task Create_payment_sends_spec_signed_json_and_maps_success()
     {
         var handler = StubHttpMessageHandler.Returning(HttpStatusCode.OK, SignedResponse());
 
@@ -55,8 +55,9 @@ public class MockPayAApiClientTests
         var request = handler.Requests.Should().ContainSingle().Subject;
         request.Method.Should().Be(HttpMethod.Post);
         request.Uri.Should().Be(new Uri("https://mock.test/mockpay-a/payments"));
-        request.ContentType.Should().Be("application/x-www-form-urlencoded");
-        var form = ParseForm(request.Body);
+        request.ContentType.Should().Be("application/json");
+        request.Body.Should().Contain("\"amount\":15000", "the amount is a JSON number in minor units");
+        var form = ParseJson(request.Body);
         form.Should().Contain(new Dictionary<string, string>
         {
             ["merchantId"] = "M001",
@@ -76,7 +77,7 @@ public class MockPayAApiClientTests
 
         await Client(handler).CreatePaymentAsync(TestData.Credentials, TestData.Payment(options: options));
 
-        var form = ParseForm(handler.Requests.Single().Body);
+        var form = ParseJson(handler.Requests.Single().Body);
         form["simulate"].Should().Be("timeout");
         MockPayASigner.Verify(form.Select(f => new KeyValuePair<string, string?>(f.Key, f.Value)), form["sign"], TestData.Secret).Should().BeTrue();
     }
@@ -294,7 +295,7 @@ public class MockPayAApiClientTests
         var request = handler.Requests.Single();
         request.Method.Should().Be(HttpMethod.Get);
         request.Uri.AbsolutePath.Should().Be("/mockpay-a/payments/REF-0001");
-        var query = ParseForm(request.Uri.Query.TrimStart('?'));
+        var query = ParseQuery(request.Uri.Query.TrimStart('?'));
         query["merchantId"].Should().Be("M001");
         query["sign"].Should().Be(MockPayASigner.Sign(
             [new("merchantId", "M001"), new("reference", "REF-0001")], TestData.Secret));
@@ -315,7 +316,7 @@ public class MockPayAApiClientTests
         var request = handler.Requests.Single();
         request.Method.Should().Be(HttpMethod.Get);
         request.Uri.AbsolutePath.Should().Be("/mockpay-a/payouts/REF-0001");
-        ParseForm(request.Uri.Query.TrimStart('?'))["sign"].Should().Be(MockPayASigner.Sign(
+        ParseQuery(request.Uri.Query.TrimStart('?'))["sign"].Should().Be(MockPayASigner.Sign(
             [new("merchantId", "M001"), new("reference", "REF-0001")], TestData.Secret));
     }
 
@@ -353,11 +354,22 @@ public class MockPayAApiClientTests
 
         _logs.Entries.Should().HaveCount(3);
         _logs.Entries.Should().Contain(e => e.Level == "Info" && (string?)e.Properties["Reference"] == "REF-0001");
-        var sentSign = ParseForm(handler.Requests[0].Body)["sign"];
+        var sentSign = ParseJson(handler.Requests[0].Body)["sign"];
         _logs.AllText.Should().NotContain(TestData.Secret).And.NotContain(sentSign).And.NotContain("ATXN0001");
     }
 
-    internal static Dictionary<string, string> ParseForm(string body) =>
+    /// <summary>Flat JSON body to text fields (numbers as written), the same view the signature covers.</summary>
+    internal static Dictionary<string, string> ParseJson(string body)
+    {
+        using var document = System.Text.Json.JsonDocument.Parse(body);
+        return document.RootElement.EnumerateObject().ToDictionary(
+            p => p.Name,
+            p => p.Value.ValueKind == System.Text.Json.JsonValueKind.String ? p.Value.GetString()! : p.Value.GetRawText(),
+            StringComparer.Ordinal);
+    }
+
+    /// <summary>Query string (used by GET requests).</summary>
+    internal static Dictionary<string, string> ParseQuery(string body) =>
         body.Split('&', StringSplitOptions.RemoveEmptyEntries)
             .Select(p => p.Split('=', 2))
             .ToDictionary(p => Uri.UnescapeDataString(p[0].Replace('+', ' ')), p => Uri.UnescapeDataString(p[1].Replace('+', ' ')), StringComparer.Ordinal);

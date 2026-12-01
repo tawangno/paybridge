@@ -5,10 +5,10 @@ using Gateway.Integration.Providers.MockPayA.Contract;
 
 namespace Gateway.Integration.Providers.MockPayA;
 
-/// <summary>Verifies MockPay A callbacks: form-urlencoded fields signed with <c>sign</c>.</summary>
+/// <summary>Verifies MockPay A callbacks: a flat JSON object whose <c>sign</c> field signs every other field.</summary>
 public sealed class MockPayACallbackVerifier(IGatewayLoggerFactory loggerFactory)
 {
-    private const string FormContentType = "application/x-www-form-urlencoded";
+    private const string JsonContentType = "application/json";
 
     private readonly IGatewayLogger _logger =
         (loggerFactory ?? throw new ArgumentNullException(nameof(loggerFactory))).CreateLogger(typeof(MockPayACallbackVerifier).FullName!);
@@ -35,22 +35,21 @@ public sealed class MockPayACallbackVerifier(IGatewayLoggerFactory loggerFactory
     public static string? ReadUnverifiedMerchantId(ProviderCallback callback)
     {
         ArgumentNullException.ThrowIfNull(callback);
-        return WireParsing.TryReadForm(callback.Body, out var fields) ? fields.GetValueOrDefault(MockPayAFieldNames.MerchantId) : null;
+        return WireParsing.TryReadFlatJson(callback.Body, out var fields) ? fields.GetValueOrDefault(MockPayAFieldNames.MerchantId) : null;
     }
 
     private static CallbackVerification VerifyCore(ProviderCredentials credentials, ProviderCallback callback)
     {
-        if (callback.ContentType is null || !callback.ContentType.StartsWith(FormContentType, StringComparison.OrdinalIgnoreCase))
+        if (callback.ContentType is null || !callback.ContentType.StartsWith(JsonContentType, StringComparison.OrdinalIgnoreCase))
         {
             return CallbackVerification.Invalid(CallbackFailureReasons.UnsupportedContentType);
         }
 
-        if (!WireParsing.TryReadForm(callback.Body, out var form))
+        if (!WireParsing.TryReadFlatJson(callback.Body, out var fields))
         {
             return CallbackVerification.Invalid(CallbackFailureReasons.MalformedBody);
         }
 
-        var fields = form.ToDictionary(f => f.Key, f => (string?)f.Value, StringComparer.Ordinal);
         var sign = fields.GetValueOrDefault(MockPayAFieldNames.Sign);
         if (string.IsNullOrEmpty(sign))
         {

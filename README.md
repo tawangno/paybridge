@@ -49,8 +49,8 @@ flowchart LR
     redis[(Redis 7)]
 
     subgraph Providers
-        a[MockPay A<br/>form + SHA-256]
-        b[MockPay B<br/>JSON + JCS/HMAC]
+        a[MockPay A<br/>JSON, sign in body<br/>sorted fields + SHA-256]
+        b[MockPay B<br/>JSON, X-Signature header<br/>JCS + HMAC-SHA256]
     end
 
     tenant -- "X-Api-Key + Idempotency-Key" --> api
@@ -92,9 +92,10 @@ sequenceDiagram
 
 ## Features
 
-- **Two provider protocols behind one interface.** MockPay A uses form-encoded requests, a SHA-256 signature
-  over sorted fields and amounts in minor units. MockPay B uses JSON, a JCS (RFC 8785) canonical form signed
-  with HMAC-SHA256 and amounts as two-decimal strings. Signatures are checked byte for byte against vectors
+- **Two provider protocols behind one interface.** Both providers speak JSON but sign and encode it
+  differently. MockPay A puts a `sign` field in the body (SHA-256 over the sorted fields plus the secret)
+  and sends amounts as integer minor units. MockPay B signs a JCS (RFC 8785) canonical form with
+  HMAC-SHA256 in an `X-Signature` header and sends amounts as two-decimal strings. Signatures are checked byte for byte against vectors
   generated independently in Python.
 - **Idempotent API.** The same key with the same body returns the stored response byte for byte. The same
   key with a different body returns 422, and a key still in progress returns 409.

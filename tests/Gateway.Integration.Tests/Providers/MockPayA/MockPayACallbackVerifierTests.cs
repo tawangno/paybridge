@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Json;
 using FluentAssertions;
 using Gateway.Integration.Abstractions;
 using Gateway.Integration.Providers.MockPayA;
@@ -26,10 +27,18 @@ public class MockPayACallbackVerifierTests
         };
         change?.Invoke(fields);
         fields["sign"] = MockPayASigner.Sign(fields.Select(f => new KeyValuePair<string, string?>(f.Key, f.Value)), secret);
-        return string.Join('&', fields.Select(f => $"{Uri.EscapeDataString(f.Key)}={Uri.EscapeDataString(f.Value)}"));
+        return Json(fields);
     }
 
-    private static ProviderCallback Callback(string body, string contentType = "application/x-www-form-urlencoded") =>
+    /// <summary>Flat JSON as MockPay A writes it: amount as a JSON number (its text is what gets signed).</summary>
+    internal static string Json(IReadOnlyDictionary<string, string> fields) =>
+        "{" + string.Join(',', fields.Select(f =>
+            JsonSerializer.Serialize(f.Key) + ":" +
+            (f.Key == "amount" && decimal.TryParse(f.Value, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out _)
+                ? f.Value
+                : JsonSerializer.Serialize(f.Value)))) + "}";
+
+    private static ProviderCallback Callback(string body, string contentType = "application/json") =>
         new(contentType, new Dictionary<string, string>(), Encoding.UTF8.GetBytes(body));
 
     [Fact]
@@ -46,11 +55,11 @@ public class MockPayACallbackVerifierTests
     public void Changing_any_single_character_of_the_body_fails_verification()
     {
         var body = SignedCallbackBody();
-        var signStart = body.IndexOf("&sign=", StringComparison.Ordinal);
+        var signStart = body.IndexOf("\"sign\"", StringComparison.Ordinal);
 
         for (var i = 0; i < signStart; i++)
         {
-            if (body[i] is '&' or '=')
+            if (body[i] is '{' or '}' or '"' or ':' or ',')
             {
                 continue;
             }
@@ -64,7 +73,7 @@ public class MockPayACallbackVerifierTests
     public void Changing_one_character_of_the_sign_fails_verification()
     {
         var body = SignedCallbackBody();
-        var tampered = body[..^1] + (body[^1] == 'A' ? 'B' : 'A');
+        var tampered = body[..^3] + (body[^3] == 'A' ? 'B' : 'A') + body[^2..]; // last hex digit of sign, before "}
 
         var result = Verifier.Verify(TestData.Credentials, Callback(tampered));
 
@@ -73,7 +82,7 @@ public class MockPayACallbackVerifierTests
     }
 
     [Theory]
-    [InlineData("application/json", CallbackFailureReasons.UnsupportedContentType)]
+    [InlineData("application/x-www-form-urlencoded", CallbackFailureReasons.UnsupportedContentType)]
     [InlineData(null, CallbackFailureReasons.UnsupportedContentType)]
     public void Wrong_content_type_is_rejected(string? contentType, string reason)
     {
@@ -85,14 +94,16 @@ public class MockPayACallbackVerifierTests
     [Fact]
     public void Missing_sign_is_rejected()
     {
-        Verifier.Verify(TestData.Credentials, Callback("merchantId=M001&reference=R")).FailureReason
+        Verifier.Verify(TestData.Credentials, Callback("""{"merchantId":"M001","reference":"R"}""")).FailureReason
             .Should().Be(CallbackFailureReasons.MissingSignature);
     }
 
     [Theory]
-    [InlineData("a=1&a=2")]
-    [InlineData("=novalue")]
-    public void Malformed_form_is_rejected(string body)
+    [InlineData("""{"a":"1","a":"2"}""")]
+    [InlineData("""{"merchantId":{"nested":"M001"}}""")]
+    [InlineData("[1,2]")]
+    [InlineData("merchantId=M001&sign=X")]
+    public void Malformed_or_non_flat_json_is_rejected(string body)
     {
         Verifier.Verify(TestData.Credentials, Callback(body)).FailureReason.Should().Be(CallbackFailureReasons.MalformedBody);
     }
@@ -100,7 +111,7 @@ public class MockPayACallbackVerifierTests
     [Fact]
     public void Invalid_utf8_is_rejected()
     {
-        var callback = new ProviderCallback("application/x-www-form-urlencoded", new Dictionary<string, string>(), [0xC3, 0x28]);
+        var callback = new ProviderCallback("application/json", new Dictionary<string, string>(), [0xC3, 0x28]);
 
         Verifier.Verify(TestData.Credentials, callback).FailureReason.Should().Be(CallbackFailureReasons.MalformedBody);
     }
@@ -141,7 +152,7 @@ public class MockPayACallbackVerifierTests
     public void Rejections_are_logged_without_secret_or_payload()
     {
         var body = SignedCallbackBody();
-        Verifier.Verify(TestData.Credentials, Callback(body[..^1] + "0"));
+        Verifier.Verify(TestData.Credentials, Callback(body[..^3] + (body[^3] == '0' ? '1' : '0') + body[^2..]));
 
         _logs.Entries.Should().ContainSingle().Which.Properties["Reason"].Should().Be(CallbackFailureReasons.InvalidSignature);
         _logs.AllText.Should().NotContain(TestData.Secret).And.NotContain("ATXN0001").And.NotContain(body[^10..]);
@@ -159,7 +170,7 @@ public class MockPayACallbackVerifierTests
     public void Reads_unverified_merchant_id()
     {
         MockPayACallbackVerifier.ReadUnverifiedMerchantId(Callback(SignedCallbackBody())).Should().Be("M001");
-        MockPayACallbackVerifier.ReadUnverifiedMerchantId(Callback("a=1&a=2")).Should().BeNull();
+        MockPayACallbackVerifier.ReadUnverifiedMerchantId(Callback("""{"a":"1","a":"2"}""")).Should().BeNull();
     }
 
     [Fact]

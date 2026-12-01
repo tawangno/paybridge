@@ -33,7 +33,7 @@ public sealed class MockPayATests(MockProvidersFactory factory) : IClassFixture<
         var reference = NewReference();
         using var client = factory.CreateClient();
 
-        using var response = await client.PostAsync(new Uri("/mockpay-a/payments", UriKind.Relative), SignedForm(reference, "15000"));
+        using var response = await client.PostAsync(new Uri("/mockpay-a/payments", UriKind.Relative), SignedJson(reference, "15000"));
 
         response.StatusCode.Should().Be(HttpStatusCode.OK);
         var body = await ReadFieldsAsync(response);
@@ -44,10 +44,11 @@ public sealed class MockPayATests(MockProvidersFactory factory) : IClassFixture<
         body.Should().ContainKey("transactionId");
 
         var callback = (await factory.Callbacks.WaitForAsync(c => c.BodyText.Contains(reference, StringComparison.Ordinal))).Should().ContainSingle().Subject;
-        callback.ContentType.Should().Be("application/x-www-form-urlencoded");
+        callback.ContentType.Should().Be("application/json");
+        callback.BodyText.Should().Contain("\"amount\":15000", "the amount is a JSON number in minor units");
         callback.RequestUri.Should().Be(new Uri(CallbackUrl));
 
-        var fields = ParseForm(callback.BodyText);
+        var fields = ParseJson(callback.BodyText);
         fields["sign"].Should().Be(SpecSignatures.MockPayA(fields, TestSecrets.MockPayA));
         fields.Should().Contain(new Dictionary<string, string>
         {
@@ -67,11 +68,11 @@ public sealed class MockPayATests(MockProvidersFactory factory) : IClassFixture<
         var reference = NewReference();
         using var client = factory.CreateClient();
 
-        using var response = await client.PostAsync(new Uri("/mockpay-a/payouts", UriKind.Relative), SignedForm(reference, "1"));
+        using var response = await client.PostAsync(new Uri("/mockpay-a/payouts", UriKind.Relative), SignedJson(reference, "1"));
 
         response.StatusCode.Should().Be(HttpStatusCode.OK);
         var callback = (await factory.Callbacks.WaitForAsync(c => c.BodyText.Contains(reference, StringComparison.Ordinal))).Should().ContainSingle().Subject;
-        ParseForm(callback.BodyText)["type"].Should().Be("payout");
+        ParseJson(callback.BodyText)["type"].Should().Be("payout");
     }
 
     [Theory]
@@ -98,7 +99,7 @@ public sealed class MockPayATests(MockProvidersFactory factory) : IClassFixture<
         }
 
         using var client = factory.CreateClient();
-        using var response = await client.PostAsync(new Uri("/mockpay-a/payments", UriKind.Relative), new FormUrlEncodedContent(fields));
+        using var response = await client.PostAsync(new Uri("/mockpay-a/payments", UriKind.Relative), Json(fields));
 
         response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
         (await ReadFieldsAsync(response))["code"].Should().Be("INVALID_SIGNATURE");
@@ -110,8 +111,8 @@ public sealed class MockPayATests(MockProvidersFactory factory) : IClassFixture<
         var reference = NewReference();
         using var client = factory.CreateClient();
 
-        using var first = await client.PostAsync(new Uri("/mockpay-a/payments", UriKind.Relative), SignedForm(reference, "100"));
-        using var second = await client.PostAsync(new Uri("/mockpay-a/payments", UriKind.Relative), SignedForm(reference, "100"));
+        using var first = await client.PostAsync(new Uri("/mockpay-a/payments", UriKind.Relative), SignedJson(reference, "100"));
+        using var second = await client.PostAsync(new Uri("/mockpay-a/payments", UriKind.Relative), SignedJson(reference, "100"));
 
         first.StatusCode.Should().Be(HttpStatusCode.OK);
         second.StatusCode.Should().Be(HttpStatusCode.Conflict);
@@ -126,21 +127,37 @@ public sealed class MockPayATests(MockProvidersFactory factory) : IClassFixture<
     {
         using var client = factory.CreateClient();
 
-        using var response = await client.PostAsync(new Uri("/mockpay-a/payments", UriKind.Relative), SignedForm(NewReference(), amount));
+        using var response = await client.PostAsync(new Uri("/mockpay-a/payments", UriKind.Relative), SignedJson(NewReference(), amount));
 
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
     }
 
     [Fact]
-    public async Task Rejects_json_body_with_415()
+    public async Task Rejects_form_body_with_415()
+    {
+        using var client = factory.CreateClient();
+        var fields = Fields(NewReference(), "100");
+        fields["sign"] = SpecSignatures.MockPayA(fields, TestSecrets.MockPayA);
+
+        using var response = await client.PostAsync(new Uri("/mockpay-a/payments", UriKind.Relative), new FormUrlEncodedContent(fields));
+
+        response.StatusCode.Should().Be(HttpStatusCode.UnsupportedMediaType);
+    }
+
+    [Theory]
+    [InlineData("""{"merchantId":"M001","merchantId":"M002","sign":"X"}""")]
+    [InlineData("""{"merchantId":{"id":"M001"},"sign":"X"}""")]
+    [InlineData("""["merchantId","M001"]""")]
+    [InlineData("not json")]
+    public async Task Rejects_bodies_that_are_not_one_flat_json_object(string body)
     {
         using var client = factory.CreateClient();
 
         using var response = await client.PostAsync(
             new Uri("/mockpay-a/payments", UriKind.Relative),
-            new StringContent("{}", System.Text.Encoding.UTF8, "application/json"));
+            new StringContent(body, System.Text.Encoding.UTF8, "application/json"));
 
-        response.StatusCode.Should().Be(HttpStatusCode.UnsupportedMediaType);
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
     }
 
     [Fact]
@@ -148,7 +165,7 @@ public sealed class MockPayATests(MockProvidersFactory factory) : IClassFixture<
     {
         var reference = NewReference();
         using var client = factory.CreateClient();
-        using var created = await client.PostAsync(new Uri("/mockpay-a/payments", UriKind.Relative), SignedForm(reference, "2500"));
+        using var created = await client.PostAsync(new Uri("/mockpay-a/payments", UriKind.Relative), SignedJson(reference, "2500"));
         await factory.Callbacks.WaitForAsync(c => c.BodyText.Contains(reference, StringComparison.Ordinal));
 
         using var response = await client.GetAsync(QueryUri(reference));
@@ -190,12 +207,23 @@ public sealed class MockPayATests(MockProvidersFactory factory) : IClassFixture<
         return fields;
     }
 
-    internal static FormUrlEncodedContent SignedForm(string reference, string amount, string? simulate = null)
+    internal static StringContent SignedJson(string reference, string amount, string? simulate = null)
     {
         var fields = Fields(reference, amount, simulate);
         fields["sign"] = SpecSignatures.MockPayA(fields, TestSecrets.MockPayA);
-        return new FormUrlEncodedContent(fields);
+        return Json(fields);
     }
+
+    /// <summary>Flat JSON as MockPay A expects it: a numeric amount is written as a JSON number.</summary>
+    internal static StringContent Json(IReadOnlyDictionary<string, string> fields) =>
+        new(
+            "{" + string.Join(',', fields.Select(f =>
+                JsonSerializer.Serialize(f.Key) + ":" +
+                (f.Key == "amount" && decimal.TryParse(f.Value, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out _)
+                    ? f.Value
+                    : JsonSerializer.Serialize(f.Value)))) + "}",
+            System.Text.Encoding.UTF8,
+            "application/json");
 
     internal static Uri QueryUri(string reference)
     {
@@ -216,11 +244,13 @@ public sealed class MockPayATests(MockProvidersFactory factory) : IClassFixture<
             StringComparer.Ordinal);
     }
 
-    internal static Dictionary<string, string> ParseForm(string body) =>
-        body.Split('&', StringSplitOptions.RemoveEmptyEntries)
-            .Select(pair => pair.Split('=', 2))
-            .ToDictionary(
-                p => Uri.UnescapeDataString(p[0].Replace('+', ' ')),
-                p => Uri.UnescapeDataString(p[1].Replace('+', ' ')),
-                StringComparer.Ordinal);
+    /// <summary>Flat JSON to text fields (numbers as written): the view the signature covers.</summary>
+    internal static Dictionary<string, string> ParseJson(string body)
+    {
+        using var document = JsonDocument.Parse(body);
+        return document.RootElement.EnumerateObject().ToDictionary(
+            p => p.Name,
+            p => p.Value.ValueKind == JsonValueKind.String ? p.Value.GetString()! : p.Value.GetRawText(),
+            StringComparer.Ordinal);
+    }
 }

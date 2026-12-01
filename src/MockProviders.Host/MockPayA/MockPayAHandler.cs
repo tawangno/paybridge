@@ -1,37 +1,33 @@
 using System.Globalization;
+using System.Text.Json;
 using Microsoft.Extensions.Options;
 using MockProviders.Host.Common;
 
 namespace MockProviders.Host.MockPayA;
 
-/// <summary>Request handling for MockPay A (form-urlencoded in, signed JSON out).</summary>
+/// <summary>Request handling for MockPay A (signed flat JSON in and out; <c>sign</c> travels inside the body).</summary>
 public sealed class MockPayAHandler(
     TransactionStore store,
     CallbackQueue callbacks,
     IOptions<MockProviderOptions> options,
     TimeProvider timeProvider)
 {
-    private const string FormContentType = "application/x-www-form-urlencoded";
+    private const string JsonContentType = "application/json";
+    private const int MaxBodyBytes = 16 * 1024;
 
     private string Secret => options.Value.MockPayA.Secret;
 
     public async Task<IResult> CreateAsync(TransactionKind kind, HttpRequest request, CancellationToken cancellationToken)
     {
-        if (!IsUrlEncodedForm(request))
+        if (!IsJson(request))
         {
-            return ProviderErrors.WrongMediaType(FormContentType);
+            return ProviderErrors.WrongMediaType(JsonContentType);
         }
 
-        var form = await request.ReadFormAsync(cancellationToken);
-        var fields = new Dictionary<string, string?>(StringComparer.Ordinal);
-        foreach (var (key, values) in form)
+        var (fields, readError) = await ReadFieldsAsync(request, cancellationToken);
+        if (fields is null)
         {
-            if (values.Count != 1)
-            {
-                return ProviderErrors.Invalid($"Field '{key}' must appear exactly once.");
-            }
-
-            fields[key] = values[0];
+            return ProviderErrors.Invalid(readError!);
         }
 
         if (!MockPayASigner.Verify(fields, fields.GetValueOrDefault(MockPayASigner.SignField), Secret))
@@ -115,7 +111,60 @@ public sealed class MockPayAHandler(
             : Results.Json(MockPayAResponse.From(transaction, includeTransactionId: true).Signed(Secret));
     }
 
-    private static bool IsUrlEncodedForm(HttpRequest request) =>
+    private static bool IsJson(HttpRequest request) =>
         request.ContentType is { } contentType &&
-        contentType.StartsWith(FormContentType, StringComparison.OrdinalIgnoreCase);
+        contentType.StartsWith(JsonContentType, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Reads a flat JSON object into text fields for signing: strings as is, numbers as written, booleans as
+    /// true/false, null as absent. Nested values and repeated names are rejected so every field is signed once.
+    /// </summary>
+    private static async Task<(Dictionary<string, string?>? Fields, string? Error)> ReadFieldsAsync(HttpRequest request, CancellationToken cancellationToken)
+    {
+        if (request.ContentLength > MaxBodyBytes)
+        {
+            return (null, "Body too large.");
+        }
+
+        using var buffer = new MemoryStream();
+        await request.Body.CopyToAsync(buffer, cancellationToken);
+        if (buffer.Length > MaxBodyBytes)
+        {
+            return (null, "Body too large.");
+        }
+
+        try
+        {
+            using var document = JsonDocument.Parse(buffer.ToArray());
+            if (document.RootElement.ValueKind != JsonValueKind.Object)
+            {
+                return (null, "Body must be a JSON object.");
+            }
+
+            var fields = new Dictionary<string, string?>(StringComparer.Ordinal);
+            foreach (var property in document.RootElement.EnumerateObject())
+            {
+                string? value = property.Value.ValueKind switch
+                {
+                    JsonValueKind.String => property.Value.GetString(),
+                    JsonValueKind.Number => property.Value.GetRawText(),
+                    JsonValueKind.True => "true",
+                    JsonValueKind.False => "false",
+                    JsonValueKind.Null => null,
+                    _ => throw new JsonException(),
+                };
+
+                if (!fields.TryAdd(property.Name, value))
+                {
+                    return (null, $"Field '{property.Name}' must appear exactly once.");
+                }
+            }
+
+            return (fields, null);
+        }
+        catch (JsonException)
+        {
+            return (null, "Body must be a flat JSON object of strings and numbers.");
+        }
+    }
 }

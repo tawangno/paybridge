@@ -1,10 +1,12 @@
 using System.Globalization;
+using System.Text;
+using System.Text.Json;
 using Microsoft.Extensions.Options;
 using MockProviders.Host.Common;
 
 namespace MockProviders.Host.MockPayA;
 
-/// <summary>MockPay A callback: form-urlencoded fields plus <c>sign</c>.</summary>
+/// <summary>MockPay A callback: a flat JSON object whose <c>sign</c> field signs every other field.</summary>
 public sealed class MockPayACallbackFactory(IOptions<MockProviderOptions> options) : ICallbackRequestFactory
 {
     public string Provider => MockProviderHttp.MockPayA;
@@ -13,21 +15,24 @@ public sealed class MockPayACallbackFactory(IOptions<MockProviderOptions> option
     {
         ArgumentNullException.ThrowIfNull(transaction);
 
-        var fields = new List<KeyValuePair<string, string?>>
+        var minorUnits = MockPayAAmount.ToMinorUnits(transaction.Amount);
+        var body = new Dictionary<string, object?>(StringComparer.Ordinal)
         {
-            new(MockPayAFields.MerchantId, transaction.MerchantId),
-            new(MockPayAFields.Reference, transaction.Reference),
-            new(MockPayAFields.TransactionId, transaction.TransactionId),
-            new(MockPayAFields.Amount, MockPayAAmount.ToMinorUnits(transaction.Amount).ToString(CultureInfo.InvariantCulture)),
-            new(MockPayAFields.Currency, transaction.Currency),
-            new(MockPayAFields.Status, transaction.Status),
-            new(MockPayAFields.Type, transaction.TypeName),
+            [MockPayAFields.MerchantId] = transaction.MerchantId,
+            [MockPayAFields.Reference] = transaction.Reference,
+            [MockPayAFields.TransactionId] = transaction.TransactionId,
+            [MockPayAFields.Amount] = minorUnits,
+            [MockPayAFields.Currency] = transaction.Currency,
+            [MockPayAFields.Status] = transaction.Status,
+            [MockPayAFields.Type] = transaction.TypeName,
         };
-        fields.Add(new(MockPayASigner.SignField, MockPayASigner.Sign(fields, options.Value.MockPayA.Secret)));
+        var signed = body.Select(f => new KeyValuePair<string, string?>(
+            f.Key, f.Value is long number ? number.ToString(CultureInfo.InvariantCulture) : (string?)f.Value));
+        body[MockPayASigner.SignField] = MockPayASigner.Sign(signed, options.Value.MockPayA.Secret);
 
         return new HttpRequestMessage(HttpMethod.Post, transaction.CallbackUrl)
         {
-            Content = new FormUrlEncodedContent(fields),
+            Content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json"),
         };
     }
 }

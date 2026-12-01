@@ -145,7 +145,7 @@ public sealed class SimulateModeTests(MockProvidersFactory factory) : IClassFixt
         provider == "mockpay-a"
             ? new HttpRequestMessage(HttpMethod.Post, new Uri("/mockpay-a/payments", UriKind.Relative))
             {
-                Content = MockPayATests.SignedForm(reference, "15000", simulate),
+                Content = MockPayATests.SignedJson(reference, "15000", simulate),
             }
             : MockPayBTests.SignedRequest("/mockpay-b/payments", reference, "150.00", simulate);
 

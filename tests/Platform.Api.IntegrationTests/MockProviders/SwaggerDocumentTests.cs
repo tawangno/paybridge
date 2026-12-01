@@ -25,13 +25,14 @@ public sealed class SwaggerDocumentTests(MockProvidersFactory factory) : IClassF
     [Theory]
     [InlineData("/mockpay-a/payments")]
     [InlineData("/mockpay-a/payouts")]
-    public async Task MockPay_a_create_is_documented_as_a_form(string path)
+    public async Task MockPay_a_create_is_documented_as_json(string path)
     {
         using var document = await GetDocumentAsync();
 
         var content = document.RootElement.GetProperty("paths").GetProperty(path).GetProperty("post")
             .GetProperty("requestBody").GetProperty("content");
-        content.TryGetProperty("application/x-www-form-urlencoded", out _).Should().BeTrue();
+        content.TryGetProperty("application/json", out _).Should().BeTrue();
+        content.TryGetProperty("application/x-www-form-urlencoded", out _).Should().BeFalse();
     }
 
     [Theory]

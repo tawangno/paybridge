@@ -2,7 +2,7 @@ using System.Text.Json.Serialization;
 
 namespace Gateway.Integration.Providers.MockPayA.Contract;
 
-/// <summary>MockPay A wire field names (requests and callbacks are form-urlencoded).</summary>
+/// <summary>MockPay A wire field names (requests, responses and callbacks are flat JSON objects with a <c>sign</c> field).</summary>
 public static class MockPayAFieldNames
 {
     public const string MerchantId = "merchantId";

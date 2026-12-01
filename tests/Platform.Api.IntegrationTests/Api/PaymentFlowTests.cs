@@ -132,7 +132,7 @@ public sealed class PaymentFlowTests(ApiTestEnvironment env)
         fields["sign"] = MockPayASigner.Sign(fields.Select(f => new KeyValuePair<string, string?>(f.Key, f.Value)), "attacker-guess-0123456789");
         using var anonymous = env.Api.CreateClient();
 
-        using var response = await anonymous.PostAsync(new Uri("/callbacks/mockpay-a", UriKind.Relative), new FormUrlEncodedContent(fields));
+        using var response = await anonymous.PostAsync(new Uri("/callbacks/mockpay-a", UriKind.Relative), MockProviders.MockPayATests.Json(fields));
 
         response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
         var after = await tenant.Http.GetFromJsonAsync<TransactionResponse>(new Uri($"/v1/payments/{reference}", UriKind.Relative));
@@ -164,7 +164,7 @@ public sealed class PaymentFlowTests(ApiTestEnvironment env)
         fields["sign"] = MockPayASigner.Sign(fields.Select(f => new KeyValuePair<string, string?>(f.Key, f.Value)), TestSecrets.MockPayA);
         using var anonymous = env.Api.CreateClient();
 
-        using var response = await anonymous.PostAsync(new Uri("/callbacks/mockpay-a", UriKind.Relative), new FormUrlEncodedContent(fields));
+        using var response = await anonymous.PostAsync(new Uri("/callbacks/mockpay-a", UriKind.Relative), MockProviders.MockPayATests.Json(fields));
 
         response.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
         (await LedgerCountAsync(tenant.TenantId, reference)).Should().Be(0);
@@ -193,7 +193,7 @@ public sealed class PaymentFlowTests(ApiTestEnvironment env)
         var responses = await Task.WhenAll(Enumerable.Range(0, 12).Select(async _ =>
         {
             using var client = env.Api.CreateClient();
-            using var response = await client.PostAsync(new Uri("/callbacks/mockpay-a", UriKind.Relative), new FormUrlEncodedContent(fields));
+            using var response = await client.PostAsync(new Uri("/callbacks/mockpay-a", UriKind.Relative), MockProviders.MockPayATests.Json(fields));
             return response.StatusCode;
         }));
 
@@ -210,7 +210,7 @@ public sealed class PaymentFlowTests(ApiTestEnvironment env)
         using var unknownProvider = await client.PostAsync(new Uri("/callbacks/nope", UriKind.Relative), new StringContent("{}", Encoding.UTF8, "application/json"));
         using var unknownMerchant = await client.PostAsync(
             new Uri("/callbacks/mockpay-a", UriKind.Relative),
-            new FormUrlEncodedContent(new Dictionary<string, string> { ["merchantId"] = "NOBODY", ["sign"] = "X" }));
+            MockProviders.MockPayATests.Json(new Dictionary<string, string> { ["merchantId"] = "NOBODY", ["sign"] = "X" }));
 
         unknownProvider.StatusCode.Should().Be(HttpStatusCode.NotFound);
         unknownMerchant.StatusCode.Should().Be(HttpStatusCode.Unauthorized);

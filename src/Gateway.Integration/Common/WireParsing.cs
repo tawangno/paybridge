@@ -60,36 +60,6 @@ internal static class WireParsing
         }
     }
 
-    /// <summary>Parses <c>application/x-www-form-urlencoded</c>; fails on duplicate keys or bad encoding.</summary>
-    public static bool TryReadForm(byte[] body, out Dictionary<string, string> fields)
-    {
-        fields = new Dictionary<string, string>(StringComparer.Ordinal);
-        string text;
-        try
-        {
-            text = new UTF8Encoding(false, throwOnInvalidBytes: true).GetString(body);
-        }
-        catch (DecoderFallbackException)
-        {
-            return false;
-        }
-
-        foreach (var pair in text.Split('&', StringSplitOptions.RemoveEmptyEntries))
-        {
-            var separator = pair.IndexOf('=', StringComparison.Ordinal);
-            var key = Decode(separator < 0 ? pair : pair[..separator]);
-            var value = separator < 0 ? string.Empty : Decode(pair[(separator + 1)..]);
-            if (key.Length == 0 || !fields.TryAdd(key, value))
-            {
-                return false;
-            }
-        }
-
-        return true;
-
-        static string Decode(string value) => Uri.UnescapeDataString(value.Replace('+', ' '));
-    }
-
     /// <summary>(code, message) from a provider error body, or nulls if it is not one.</summary>
     public static (string? Code, string? Message) ReadErrorBody(byte[] body)
     {

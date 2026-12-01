@@ -29,10 +29,10 @@ public static class MockPayAFields
 }
 
 /// <summary>
-/// Create payment/payout request, sent as <c>application/x-www-form-urlencoded</c>.
-/// Documents the form for Swagger; the handler reads the raw form so every field is signed.
+/// Create payment/payout request, sent as a flat <c>application/json</c> object.
+/// Documents the body for Swagger; the handler reads the raw JSON so every field is signed.
 /// </summary>
-public sealed class MockPayACreateForm
+public sealed class MockPayACreateRequest
 {
     public string MerchantId { get; set; } = string.Empty;
 

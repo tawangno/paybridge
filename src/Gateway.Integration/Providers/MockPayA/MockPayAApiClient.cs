@@ -1,6 +1,7 @@
 using System.Collections.Frozen;
 using System.Diagnostics;
 using System.Globalization;
+using System.Text;
 using System.Text.Json;
 using Gateway.Integration.Abstractions;
 using Gateway.Integration.Common;
@@ -13,6 +14,8 @@ namespace Gateway.Integration.Providers.MockPayA;
 public sealed class MockPayAApiClient
 {
     public const string ProviderName = "mockpay-a";
+
+    private const string JsonContentType = "application/json";
 
     /// <summary>Fields <see cref="ProviderTransactionRequest.ProviderOptions"/> may not set.</summary>
     internal static readonly FrozenSet<string> ReservedFields = new[]
@@ -97,21 +100,27 @@ public sealed class MockPayAApiClient
             return RejectLocally(operation, request?.Reference, error);
         }
 
-        var fields = new List<KeyValuePair<string, string?>>
+        // JSON body; the signature covers every field as text (amount as its integer digits), sign included in the body.
+        var body = new Dictionary<string, object?>(StringComparer.Ordinal)
         {
-            new(MockPayAFieldNames.MerchantId, credentials.MerchantId),
-            new(MockPayAFieldNames.Reference, request.Reference),
-            new(MockPayAFieldNames.Amount, minorUnits.ToString(CultureInfo.InvariantCulture)),
-            new(MockPayAFieldNames.Currency, request.Currency),
-            new(MockPayAFieldNames.CallbackUrl, request.CallbackUrl.AbsoluteUri),
+            [MockPayAFieldNames.MerchantId] = credentials.MerchantId,
+            [MockPayAFieldNames.Reference] = request.Reference,
+            [MockPayAFieldNames.Amount] = minorUnits,
+            [MockPayAFieldNames.Currency] = request.Currency,
+            [MockPayAFieldNames.CallbackUrl] = request.CallbackUrl.AbsoluteUri,
         };
-        fields.AddRange((request.ProviderOptions ?? new Dictionary<string, string>())
-            .Select(o => new KeyValuePair<string, string?>(o.Key, o.Value)));
-        fields.Add(new(MockPayAFieldNames.Sign, MockPayASigner.Sign(fields, credentials.Secret)));
+        foreach (var option in request.ProviderOptions ?? new Dictionary<string, string>())
+        {
+            body[option.Key] = option.Value;
+        }
+
+        var signed = body.Select(f => new KeyValuePair<string, string?>(
+            f.Key, f.Value is long number ? number.ToString(CultureInfo.InvariantCulture) : (string?)f.Value));
+        body[MockPayAFieldNames.Sign] = MockPayASigner.Sign(signed, credentials.Secret);
 
         using var httpRequest = new HttpRequestMessage(HttpMethod.Post, new Uri(path, UriKind.Relative))
         {
-            Content = new FormUrlEncodedContent(fields),
+            Content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, JsonContentType),
         };
         return await SendAsync(operation, httpRequest, credentials, request.Reference, kind, cancellationToken);
     }
