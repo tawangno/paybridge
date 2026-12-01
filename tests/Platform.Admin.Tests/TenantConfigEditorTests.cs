@@ -57,6 +57,27 @@ public sealed class TenantConfigEditorTests : BunitContext
     }
 
     [Fact]
+    public void Long_lists_render_at_most_the_cap_and_search_still_reaches_every_tenant()
+    {
+        _source.Tenants.Clear();
+        for (var i = 1; i <= TenantConfigEditor.MaxListed + 50; i++)
+        {
+            _source.Tenants.Add(new(Guid.NewGuid(), $"Shop {i:D4}", true, DateTimeOffset.UnixEpoch, 1, false));
+        }
+
+        var editor = RenderEditor();
+
+        editor.FindAll("button.item").Should().HaveCount(TenantConfigEditor.MaxListed);
+        editor.Find("[data-testid=list-capped]").TextContent.Should().Contain("250");
+        editor.Find("[data-testid=progress]").TextContent.Should().Be("250 of 250 configured", "the progress counts every tenant, not only the rendered ones");
+
+        editor.Find("[data-testid=search]").Input("Shop 0249");
+
+        editor.FindAll("button.item").Should().ContainSingle().Which.TextContent.Should().Contain("Shop 0249");
+        editor.FindAll("[data-testid=list-capped]").Should().BeEmpty();
+    }
+
+    [Fact]
     public void Search_filters_the_list_and_progress_counts_configured_tenants()
     {
         var editor = RenderEditor();

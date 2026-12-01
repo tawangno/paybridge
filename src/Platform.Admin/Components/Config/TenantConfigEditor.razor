@@ -21,8 +21,14 @@
         }
         else
         {
+            var matches = Filtered.ToList();
+            @if (matches.Count > MaxListed)
+            {
+                <p class="progress" data-testid="list-capped">@L["Config.ListCapped", MaxListed, matches.Count]</p>
+            }
+
             <ul class="items">
-                @foreach (var tenant in Filtered)
+                @foreach (var tenant in matches.Take(MaxListed))
                 {
                     <li>
                         <button type="button" class="item @(tenant.Id == selected?.TenantId ? "selected" : null)"
@@ -131,6 +137,12 @@
 
     /// <summary>True when the form differs from what was loaded.</summary>
     public bool IsDirty => edit is not null && edit.Fingerprint() != originalFingerprint;
+
+    /// <summary>
+    /// The list renders at most this many tenants and asks for a narrower search beyond it. (Blazor's
+    /// Virtualize would need inline style attributes for its spacers, which the Admin CSP blocks.)
+    /// </summary>
+    public const int MaxListed = 200;
 
     private IEnumerable<TenantRow> Filtered =>
         string.IsNullOrWhiteSpace(search)
