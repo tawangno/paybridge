@@ -8,8 +8,8 @@ using Platform.Core.Services;
 namespace Platform.Worker.Jobs;
 
 /// <summary>
-/// Daily: compares each recent payment with the provider and stores every difference in
-/// <c>reconciliation_results</c>. It reports only — it never changes payments. A PostgreSQL advisory lock
+/// Daily: compares each recent payment and payout with the provider and stores every difference in
+/// <c>reconciliation_results</c>. It reports only — it never changes payments or payouts. A PostgreSQL advisory lock
 /// makes sure only one worker instance runs it at a time.
 /// </summary>
 public sealed partial class ReconciliationJob(
@@ -43,21 +43,27 @@ public sealed partial class ReconciliationJob(
         var from = now - Settings.Lookback;
         var to = now - Settings.SettleTime;
 
-        List<Payment> payments;
+        var local = new List<(MoneyKind Kind, MoneyTransaction Row)>();
         await using (var read = await readContexts.CreateDbContextAsync(cancellationToken))
         {
-            payments = await read.Payments
-                .Where(p => p.CreatedAt >= from && p.CreatedAt <= to)
-                .OrderBy(p => p.CreatedAt)
-                .ToListAsync(cancellationToken);
+            local.AddRange((await read.Payments
+                    .Where(p => p.CreatedAt >= from && p.CreatedAt <= to)
+                    .OrderBy(p => p.CreatedAt)
+                    .ToListAsync(cancellationToken))
+                .Select(p => (MoneyKind.Payment, (MoneyTransaction)p)));
+            local.AddRange((await read.Payouts
+                    .Where(p => p.CreatedAt >= from && p.CreatedAt <= to)
+                    .OrderBy(p => p.CreatedAt)
+                    .ToListAsync(cancellationToken))
+                .Select(p => (MoneyKind.Payout, (MoneyTransaction)p)));
         }
 
         var results = new List<ReconciliationResult>();
-        foreach (var payment in payments)
+        foreach (var (kind, row) in local)
         {
-            var claimed = new ClaimedPayment(payment.Id, payment.TenantId, payment.Reference, payment.Provider, payment.Amount, payment.Currency, payment.CreatedAt);
+            var claimed = new ClaimedPayment(row.Id, row.TenantId, row.Reference, row.Provider, row.Amount, row.Currency, row.CreatedAt, kind);
             var remote = await queries.QueryAsync(claimed, cancellationToken);
-            if (Compare(payment, remote) is { } difference)
+            if (Compare(row, kind, remote) is { } difference)
             {
                 difference.RunId = runId;
                 difference.RunAt = now;
@@ -73,18 +79,19 @@ public sealed partial class ReconciliationJob(
         }
 
         LastRunId = runId;
-        LogRun(logger, runId, payments.Count, results.Count);
+        LogRun(logger, runId, local.Count, results.Count);
     }
 
     /// <summary>Returns a discrepancy row, or null when local and provider agree.</summary>
-    internal static ReconciliationResult? Compare(Payment local, GatewayResult<ProviderTransaction>? remote)
+    internal static ReconciliationResult? Compare(MoneyTransaction local, MoneyKind kind, GatewayResult<ProviderTransaction>? remote)
     {
         ArgumentNullException.ThrowIfNull(local);
 
         ReconciliationResult Row(string discrepancy, string? providerStatus = null, decimal? providerAmount = null, string? detail = null) => new()
         {
             TenantId = local.TenantId,
-            PaymentId = local.Id,
+            Kind = kind == MoneyKind.Payout ? ReconciliationResult.KindPayout : ReconciliationResult.KindPayment,
+            TransactionId = local.Id,
             Reference = local.Reference,
             Provider = local.Provider,
             Discrepancy = discrepancy,
@@ -122,6 +129,6 @@ public sealed partial class ReconciliationJob(
         return expected == local.Status ? null : Row("STATUS_MISMATCH", data.RawStatus, data.Amount);
     }
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "Reconciliation run {RunId}: {Checked} payments checked, {Differences} differences")]
+    [LoggerMessage(Level = LogLevel.Information, Message = "Reconciliation run {RunId}: {Checked} payments and payouts checked, {Differences} differences")]
     private static partial void LogRun(ILogger logger, Guid runId, int @checked, int differences);
 }

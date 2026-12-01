@@ -91,6 +91,7 @@ internal static class PayBridgeModel
         {
             e.ToTable("reconciliation_results");
             e.Property(x => x.Id).UseIdentityAlwaysColumn();
+            e.Property(x => x.Kind).HasMaxLength(8).HasDefaultValue(ReconciliationResult.KindPayment);
             e.Property(x => x.Reference).HasMaxLength(64);
             e.Property(x => x.Provider).HasMaxLength(32);
             e.Property(x => x.Discrepancy).HasMaxLength(32);

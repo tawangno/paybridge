@@ -105,8 +105,8 @@ sequenceDiagram
 - **Callback safety.** Every callback is logged (truncated). Bad signatures get 401, and duplicate or
   conflicting callbacks cannot change the data.
 - **Recovery.** A poller asks the provider about payments and payouts stuck in `Pending`, by reference.
-  An expiry job closes those the provider has never seen, and a daily reconciliation of payments records
-  differences. A transactional outbox sends signed tenant webhooks with exponential
+  An expiry job closes those the provider has never seen, and a daily reconciliation of payments and
+  payouts records differences. A transactional outbox sends signed tenant webhooks with exponential
   backoff and marks them dead after 8 attempts. Work is claimed with `SKIP LOCKED`, so several workers can
   run side by side.
 - **Cache and read/write split.** Tenant config and routing are cached in Redis (cache-aside, 10 min) with
@@ -298,8 +298,6 @@ These are deliberate scope limits of a portfolio project, not oversights:
   certificate or key outside the database.
 - **Rate limits are per API instance** (in memory). Several API instances behind a load balancer each
   allow the full budget; a shared limiter would use the Redis `ratelimit` domain.
-- **Daily reconciliation covers payments only**; payouts are recovered by the poller and the expiry job but
-  are not part of the daily report.
 - **The Worker has no HTTP endpoint**, so it has no `/health` probes; use the process or container status.
 - Performance items that are measured but not fixed yet (an unexplained regression of the reference prefix
   search, cold cache misses at startup, the editor list at very large tenant counts) are listed in

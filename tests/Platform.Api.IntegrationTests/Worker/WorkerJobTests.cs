@@ -222,16 +222,30 @@ public sealed class WorkerJobTests(ApiTestEnvironment env)
     }
 
     [Fact]
-    public async Task Reconciliation_reports_differences_without_changing_payments()
+    public async Task Reconciliation_reports_differences_without_changing_payments_or_payouts()
     {
         using var tenant = await env.CreateTenantAsync();
         var mismatched = await CreateWithLostCallbackAsync(tenant); // provider SUCCESS, local Pending
         var missing = NewReference("MISS");
+        var mismatchedPayout = NewReference("LOSTPO");
+        env.DroppedReferences[mismatchedPayout] = true;
+        using (var response = await tenant.CreateAsync("/v1/payouts", Body(mismatchedPayout, "mockpay-a")))
+        {
+            response.StatusCode.Should().Be(HttpStatusCode.Created);
+        }
+
+        await env.Mock.Callbacks.WaitForAsync(c => c.BodyText.Contains(mismatchedPayout, StringComparison.Ordinal));
+        var missingPayout = NewReference("MISSPO");
         await env.WithDbAsync(db =>
         {
             db.Payments.Add(new Payment
             {
                 TenantId = tenant.TenantId, Reference = missing, Amount = 1m, Currency = "THB", Provider = "mockpay-b",
+                Status = PaymentStatus.Succeeded, CreatedAt = DateTimeOffset.UtcNow, UpdatedAt = DateTimeOffset.UtcNow,
+            });
+            db.Payouts.Add(new Payout
+            {
+                TenantId = tenant.TenantId, Reference = missingPayout, Amount = 2m, Currency = "THB", Provider = "mockpay-b",
                 Status = PaymentStatus.Succeeded, CreatedAt = DateTimeOffset.UtcNow, UpdatedAt = DateTimeOffset.UtcNow,
             });
             return db.SaveChangesAsync();
@@ -243,9 +257,14 @@ public sealed class WorkerJobTests(ApiTestEnvironment env)
         var runId = worker.Reconciliation.LastRunId;
         runId.Should().NotBeNull();
         var rows = await env.WithDbAsync(db => db.ReconciliationResults.Where(r => r.RunId == runId && r.TenantId == tenant.TenantId).ToListAsync());
-        rows.Should().ContainSingle(r => r.Reference == mismatched && r.Discrepancy == "STATUS_MISMATCH" && r.LocalStatus == "Pending" && r.ProviderStatus == "SUCCESS");
-        rows.Should().ContainSingle(r => r.Reference == missing && r.Discrepancy == "MISSING_AT_PROVIDER");
+        rows.Should().ContainSingle(r => r.Reference == mismatched && r.Kind == "payment" && r.Discrepancy == "STATUS_MISMATCH" && r.LocalStatus == "Pending" && r.ProviderStatus == "SUCCESS");
+        rows.Should().ContainSingle(r => r.Reference == missing && r.Kind == "payment" && r.Discrepancy == "MISSING_AT_PROVIDER");
+        rows.Should().ContainSingle(r => r.Reference == mismatchedPayout && r.Kind == "payout" && r.Discrepancy == "STATUS_MISMATCH" && r.ProviderStatus == "SUCCESS");
+        rows.Should().ContainSingle(r => r.Reference == missingPayout && r.Kind == "payout" && r.Discrepancy == "MISSING_AT_PROVIDER");
+        var payoutRow = rows.Single(r => r.Reference == mismatchedPayout);
+        (await env.WithDbAsync(db => db.Payouts.AnyAsync(p => p.Id == payoutRow.TransactionId))).Should().BeTrue("TransactionId points at the payout");
         (await PaymentAsync(tenant.TenantId, mismatched)).Status.Should().Be(PaymentStatus.Pending, "reconciliation only reports");
+        (await env.WithDbAsync(db => db.Payouts.SingleAsync(p => p.Id == payoutRow.TransactionId))).Status.Should().Be(PaymentStatus.Pending, "payouts are not changed either");
     }
 
     [Fact]

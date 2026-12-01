@@ -201,11 +201,18 @@ public sealed class ReconciliationResult
 
     public Guid TenantId { get; set; }
 
-    public Guid PaymentId { get; set; }
+    /// <summary><see cref="KindPayment"/> or <see cref="KindPayout"/>: which table <see cref="TransactionId"/> points into.</summary>
+    public string Kind { get; set; } = KindPayment;
+
+    /// <summary>Id of the payment or payout (see <see cref="Kind"/>).</summary>
+    public Guid TransactionId { get; set; }
 
     public required string Reference { get; set; }
 
     public required string Provider { get; set; }
+
+    public const string KindPayment = "payment";
+    public const string KindPayout = "payout";
 
     /// <summary>STATUS_MISMATCH, AMOUNT_MISMATCH, MISSING_AT_PROVIDER or QUERY_FAILED.</summary>
     public required string Discrepancy { get; set; }
