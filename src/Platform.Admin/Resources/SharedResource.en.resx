@@ -23,6 +23,7 @@
   <data name="Common.Forbidden" xml:space="preserve"><value>Your role cannot open this page.</value></data>
   <data name="Common.Loading" xml:space="preserve"><value>Loading…</value></data>
   <data name="Common.Name" xml:space="preserve"><value>Name</value></data>
+  <data name="Common.PageOfMany" xml:space="preserve"><value>Page {0} (more than {1} items)</value></data>
   <data name="Common.PageOf" xml:space="preserve"><value>Page {0} of {1} ({2} items)</value></data>
   <data name="Common.Pages" xml:space="preserve"><value>Pages</value></data>
   <data name="Common.Provider" xml:space="preserve"><value>Provider</value></data>

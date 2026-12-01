@@ -69,8 +69,10 @@ else
 
     <nav class="pager" aria-label="@L["Common.Pages"]">
         <button type="button" disabled="@(result.Page <= 1)" @onclick="() => GoAsync(result.Page - 1)">‹</button>
-        <span>@L["Common.PageOf", result.Page, result.PageCount, result.TotalCount]</span>
-        <button type="button" disabled="@(result.Page >= result.PageCount)" @onclick="() => GoAsync(result.Page + 1)">›</button>
+        <span>@(result.TotalIsCapped
+            ? L["Common.PageOfMany", result.Page, result.TotalCount.ToString("N0")]
+            : L["Common.PageOf", result.Page, result.PageCount, result.TotalCount])</span>
+        <button type="button" disabled="@(!result.HasNext)" @onclick="() => GoAsync(result.Page + 1)">›</button>
     </nav>
 }
 

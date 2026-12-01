@@ -23,6 +23,7 @@
   <data name="Common.Forbidden" xml:space="preserve"><value>บทบาทของคุณไม่มีสิทธิ์เปิดหน้านี้</value></data>
   <data name="Common.Loading" xml:space="preserve"><value>กำลังโหลด…</value></data>
   <data name="Common.Name" xml:space="preserve"><value>ชื่อ</value></data>
+  <data name="Common.PageOfMany" xml:space="preserve"><value>หน้า {0} (มากกว่า {1} รายการ)</value></data>
   <data name="Common.PageOf" xml:space="preserve"><value>หน้า {0} จาก {1} ({2} รายการ)</value></data>
   <data name="Common.Pages" xml:space="preserve"><value>หน้า</value></data>
   <data name="Common.Provider" xml:space="preserve"><value>ผู้ให้บริการ</value></data>

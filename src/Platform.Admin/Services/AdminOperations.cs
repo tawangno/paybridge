@@ -25,6 +25,9 @@ public sealed class AdminOperations(
     /// <summary>Providers the platform integrates with (names come from the integration module).</summary>
     public static readonly IReadOnlyList<string> ProviderNames = [MockPayAApiClient.ProviderName, MockPayBApiClient.ProviderName];
 
+    /// <summary>Totals above this are reported as "at least" instead of being counted exactly.</summary>
+    public const int CountCap = 10_000;
+
     public async Task<IReadOnlyList<TenantRow>> ListTenantsAsync(ClaimsPrincipal user, CancellationToken ct = default)
     {
         AdminGuard.RequireView(user);
@@ -203,7 +206,14 @@ public sealed class AdminOperations(
             query = query.Where(t => t.Reference.StartsWith(filter.Reference.Trim()));
         }
 
-        var total = await query.CountAsync(ct);
+        // Counting every matching row costs a scan of all of them; past CountCap the page only says "10,000+".
+        var total = await query.Take(CountCap + 1).CountAsync(ct);
+        var capped = total > CountCap;
+        if (capped)
+        {
+            total = CountCap;
+        }
+
         // Page first, then names: a tenant-name subquery inside the projection would run for every row
         // the database skips over with OFFSET, not just for the rows on the page.
         var rows = await query
@@ -222,7 +232,7 @@ public sealed class AdminOperations(
                 t.Reference, t.Amount, t.Currency, t.Provider, t.Status.ToString(), t.ProviderTxnId, t.FailureCode, t.CreatedAt, t.UpdatedAt))
             .ToList();
 
-        return new PagedResult<TransactionRow>(items, page, size, total);
+        return new PagedResult<TransactionRow>(items, page, size, total, capped);
     }
 
     /// <summary>Callback log entries whose (truncated) body mentions the reference.</summary>

@@ -80,9 +80,12 @@ public sealed record TransactionRow(
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt);
 
-public sealed record PagedResult<T>(IReadOnlyList<T> Items, int Page, int PageSize, int TotalCount)
+/// <param name="TotalIsCapped">True when there are more than <paramref name="TotalCount"/> rows (the count stopped at the cap).</param>
+public sealed record PagedResult<T>(IReadOnlyList<T> Items, int Page, int PageSize, int TotalCount, bool TotalIsCapped = false)
 {
     public int PageCount => Math.Max(1, (int)Math.Ceiling(TotalCount / (double)PageSize));
+
+    public bool HasNext => TotalIsCapped ? Items.Count == PageSize : Page < PageCount;
 }
 
 public sealed record CallbackLogRow(long Id, string Provider, bool SignatureValid, string? Outcome, DateTimeOffset ReceivedAt, DateTimeOffset? ProcessedAt, string RawBody);
