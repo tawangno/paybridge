@@ -120,20 +120,27 @@ public sealed partial class TenantConfigCache(
 
     internal async Task<TenantConfig?> LoadFromDatabaseAsync(Guid tenantId, CancellationToken cancellationToken)
     {
+        // One round trip: the tenant's columns and its accounts in a single query (LEFT JOIN), instead of a
+        // query for the tenant followed by one for its accounts.
         await using var db = await readContexts.CreateDbContextAsync(cancellationToken);
-        var tenant = await db.Tenants.SingleOrDefaultAsync(t => t.Id == tenantId, cancellationToken);
-        if (tenant is null)
-        {
-            return null;
-        }
+        var row = await db.Tenants
+            .Where(t => t.Id == tenantId)
+            .Select(t => new
+            {
+                t.Id,
+                t.Name,
+                t.IsActive,
+                t.ApiKeyHash,
+                t.WebhookUrl,
+                Routes = db.ProviderAccounts
+                    .Where(a => a.TenantId == t.Id)
+                    .OrderBy(a => a.Provider)
+                    .Select(a => new ProviderRoute(a.Provider, a.MerchantId, a.IsEnabled, a.EncryptedSecret))
+                    .ToList(),
+            })
+            .SingleOrDefaultAsync(cancellationToken);
 
-        var routes = await db.ProviderAccounts
-            .Where(a => a.TenantId == tenantId)
-            .OrderBy(a => a.Provider)
-            .Select(a => new ProviderRoute(a.Provider, a.MerchantId, a.IsEnabled, a.EncryptedSecret))
-            .ToListAsync(cancellationToken);
-
-        return new TenantConfig(tenant.Id, tenant.Name, tenant.IsActive, tenant.ApiKeyHash, tenant.WebhookUrl, routes);
+        return row is null ? null : new TenantConfig(row.Id, row.Name, row.IsActive, row.ApiKeyHash, row.WebhookUrl, row.Routes);
     }
 
     /// <summary>Loads many tenant configs with two queries (tenants, then all their accounts).</summary>
