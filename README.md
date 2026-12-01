@@ -264,9 +264,11 @@ fix was measured separately with `tools/bench` (median of 7 runs, time split int
 | Payments page (1M rows, page 1) | 253 ms | 4.3 ms | no per-row subquery, `(CreatedAt, Id)` index, count capped at 10,000 |
 | Payments page 400 | 266 ms | 3.4 ms | same, plus keyset paging instead of OFFSET |
 | Filter by provider, last 7 days | 54 ms | 3.2 ms | `(Provider, CreatedAt)` index |
-| Reference prefix search | 47 ms | 6.9 ms | `varchar_pattern_ops` index (and a small unexplained regression, see benchmark) |
+| Reference prefix search | 47 ms | 6.9 ms | `varchar_pattern_ops` index (keyset ordering costs ≈ 0.5 ms here, measured A/B) |
 | Cache consistency check (1,000 tenants) | 5,423 ms | 379 ms | bulk DB reads + Redis `MGET` instead of N+1 |
 | 1,000 cold cache misses | 2,697 ms | 1,754 ms | one query per miss instead of two |
+| Fill the cache for 1,000 tenants | 2,670 ms (as misses) | 30.6 ms | bulk warm-up at startup: chunked loads + pipelined writes |
+| Config editor render, 1,000 tenants | 5.4–6.5 ms | 2.8–3.3 ms | at most 200 rows rendered (A/B) |
 | Save config of 100 tenants | 1,781 ms | 1,046 ms | one batch per tenant instead of N+1 |
 
 "Before" is the first baseline; "After" is the last run of round 2. The dataset was reloaded between rounds,
@@ -299,9 +301,8 @@ These are deliberate scope limits of a portfolio project, not oversights:
 - **Rate limits are per API instance** (in memory). Several API instances behind a load balancer each
   allow the full budget; a shared limiter would use the Redis `ratelimit` domain.
 - **The Worker has no HTTP endpoint**, so it has no `/health` probes; use the process or container status.
-- Performance items that are measured but not fixed yet (an unexplained regression of the reference prefix
-  search, cold cache misses at startup, the editor list at very large tenant counts) are listed in
-  [docs/benchmark.md](docs/benchmark.md#not-fixed-yet).
+- Performance items that are measured but not fixed yet (server-side tenant search for very large tenant
+  counts, among others) are listed in [docs/benchmark.md](docs/benchmark.md#not-fixed-yet).
 
 ## Running from source
 

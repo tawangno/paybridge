@@ -145,19 +145,37 @@ numbers within a round, not across rounds. Median of 7 runs, ms.
 9. **One query per cache miss** (`129871c`). The tenant and its accounts come back in one query instead of
    two.
 
-**Reference prefix regression (not explained).** `payments.filter-reference` went from about 4.3 to 6.7–8.4 ms
-with step 8, repeatedly (two extra runs of 15: 8.4 ms each). Running the old and the new page query as
-prepared statements with the same parameters gives the same plan (bitmap scan on the `Reference` index,
-top-N sort of 10,000 matches) and the same server time, 3.4 ms. The capped count is 1.5 ms. So the plan
-does not explain the extra time, and the cause is not isolated yet.
+**Reference prefix search after keyset paging (resolved in round 3).** In round 2 the separate runs
+showed `payments.filter-reference` going from about 4.3 to 6.7 ms, and `EXPLAIN` gave the same plan and
+server time for the old and new query. An interleaved A/B in round 3 (old and new build run alternately on
+the same database, [raw](benchmark/12-ab-tests.md)) puts the real cost of the keyset ordering for this
+query at about **0.5 ms (≈ 7 %)**. The rest was drift between runs taken at different times. The old
+build itself measured 4.3 ms on one day and about 7 ms on another.
+
+## Round 3 (2026-12-01)
+
+Small differences (a few ms) between runs taken at different times turned out to be unreliable: the
+same build moved by 2–3 ms between sessions. From here on, small changes are measured as **interleaved
+A/B runs**. Two builds run alternately against the same database, one built from a git worktree at the
+older commit ([raw](benchmark/12-ab-tests.md)). Large effects still show up in the normal runs
+([before](benchmark/10-before-round-3.md), [after warm-up](benchmark/11-cache-warm-up.md)).
+
+| Change | Measurement | Before | After |
+|---|---|---:|---:|
+| **Bulk cache warm-up at startup** (`8d38231`): `TenantConfigCache.WarmAsync` loads tenants in chunks of 500 and writes each chunk in one pipelined batch, run in the background by `CacheWarmupService` | 1,000 tenants into an empty cache (same run) | 2,670 ms as 1,000 cache misses (1,000 DB commands, 2,000 Redis calls) | **30.6 ms** (7 DB commands, 2 Redis calls) |
+| **Editor list capped at 200 rows** (`4db0d66`): the first 200 matches are rendered and the list asks for a narrower search beyond that | `editor.open`, 3 A/B pairs | render 5.4–6.5 ms, total 12.3–13.8 ms | render **2.8–3.3 ms**, total 8.7–9.6 ms |
+
+Blazor's `Virtualize` was tried for the editor list first. In Edge its spacer elements were blocked by the
+Admin CSP (`style-src 'self'` forbids inline style attributes), so the list could not scroll past the first
+rows. Capping the list keeps the CSP strict.
 
 ## Not fixed yet
 
-- **Reference prefix regression** described above.
-- **Cold cache misses.** Each miss is still 1 query plus 2 Redis calls (GET, then a pipelined SET): 1.75 s
-  for 1,000 sequential misses. Warming the cache in bulk at startup would help if cold starts matter.
-- **Editor list.** `editor.open` renders all 1,000 tenants (about 10 ms). That is fine at this size; at tens of
-  thousands of tenants the list needs server-side search and `Virtualize`.
+- **Editor list data.** The list now renders at most 200 rows, but `ListTenantsAsync` still loads every
+  tenant (1,000 rows, a few ms). At tens of thousands of tenants the search should move to the server
+  (a `LIKE` query with a limit).
+- **Warm-up versus later misses.** Warm-up covers startup and Redis restarts. A config whose 10-minute TTL
+  expires is still a single miss (1 query + 2 Redis calls), which is the intended cache-aside cost.
 - **Older index migrations** (`AddTransactionListIndexes`) used plain `CREATE INDEX`. They were already
   applied and are left unchanged. New index migrations use `CONCURRENTLY`, as `KeysetPagingIndexes` does.
 - **No `(TenantId, CreatedAt)` index.** It would make the ADR 0002 per-tenant history query cheaper (17–25 ms
