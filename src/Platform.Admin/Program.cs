@@ -65,6 +65,9 @@ builder.Services.AddRazorComponents().AddInteractiveServerComponents();
 
 var app = builder.Build();
 
+app.Logger.LogInformation("AiSupportChat {State} ({BaseUrl}).", chatOptions.IsConfigured ? "configured" : "not configured: the chat window and bot settings page are off",
+    chatOptions.BaseUrl);
+
 app.UseCorrelationId();
 app.UseSerilogRequestLogging(o => o.GetLevel = RequestLogLevel.For);
 app.UseSecurityHeaders();

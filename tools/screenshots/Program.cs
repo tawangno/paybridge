@@ -154,6 +154,35 @@ try
         await page.WaitForSelectorAsync("section.card");
     });
     await ShotAsync("/tenants", "admin-tenants.png");
+
+    // AI support chat (needs AiSupportChat running and configured; otherwise both say "not available").
+    await ShotAsync("/bot-settings", "admin-bot-settings.png", async () =>
+    {
+        if (await page.Locator("[data-testid=bot-not-configured]").CountAsync() > 0)
+        {
+            return;
+        }
+
+        await page.ClickAsync("button.item >> nth=0");
+        await page.WaitForSelectorAsync("[data-testid=bot-detail]");
+        if (await page.Locator("[data-testid=bot-enable]").CountAsync() > 0)
+        {
+            await page.ClickAsync("[data-testid=bot-enable]");
+            await page.WaitForSelectorAsync("[data-testid=bot-form], [data-testid=bot-message]");
+        }
+    });
+    await ShotAsync("/", "admin-chat.png", async () =>
+    {
+        await page.ClickAsync("[data-testid=chat-open]");
+        await page.WaitForSelectorAsync("[data-testid=chat-window]");
+        var tenants = page.Locator("[data-testid=chat-tenant] option");
+        await page.WaitForSelectorAsync("[data-testid=chat-tenant], [data-testid=chat-unavailable], [data-testid=chat-no-tenants]");
+        if (await tenants.CountAsync() > 1)
+        {
+            await page.SelectOptionAsync("[data-testid=chat-tenant]", new SelectOptionValue { Index = 1 });
+            await page.WaitForSelectorAsync("[data-testid=chat-draft]");
+        }
+    });
 }
 finally
 {

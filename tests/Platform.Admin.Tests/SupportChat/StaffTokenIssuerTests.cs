@@ -105,6 +105,17 @@ public sealed class StaffTokenIssuerTests
         var options = configuration.GetSection(AiSupportChatOptions.SectionName).Get<AiSupportChatOptions>();
 
         (options ?? new AiSupportChatOptions()).IsConfigured.Should().BeFalse();
+
+        var configured = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["AiSupportChat:BaseUrl"] = "http://localhost:5090/",
+                ["AiSupportChat:StaffTokenSecret"] = ChatTest.Secret,
+            })
+            .Build()
+            .GetSection(AiSupportChatOptions.SectionName).Get<AiSupportChatOptions>();
+
+        configured!.IsConfigured.Should().BeTrue();
     }
 
     [Fact]

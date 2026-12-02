@@ -87,6 +87,7 @@ code.body { display: block; max-width: 420px; white-space: pre-wrap; word-break:
 .master .items { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .25rem; max-height: 65vh; overflow-y: auto; }
 .master .item { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: .5rem; border: 1px solid transparent; text-align: left; }
 .master .item.selected { border-color: var(--accent); background: var(--accent-weak); }
+.detail { min-width: 0; }
 .detail .card { margin-top: 0; }
 
 .filters, form.inline { display: flex; flex-wrap: wrap; gap: .75rem; align-items: flex-end; margin-top: 1rem; }
