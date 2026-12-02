@@ -118,8 +118,15 @@ sequenceDiagram
   config editor with unsaved-change protection; per-provider channel toggles; payments/payouts with
   callback logs; a daily dashboard from a materialized view; an audit log with secrets masked; Thai and
   English.
-- **Support API for an AI chat agent.** `GET /support/v1/payments/{reference}` uses its own read-only key
-  type and returns only fields that are safe to show.
+- **Support API for an AI chat agent.** `GET /support/v1/payments/{reference}` and
+  `GET /support/v1/payouts/{reference}` use their own read-only key type and return only fields that are
+  safe to show. A tenant has at most one active support key per purpose: `manual` (issued on the Tenants
+  page) and `aisupportchat` (issued and revoked by the bot on/off flow below).
+- **AI support chat in the console** (with the separate AiSupportChat service). A floating chat window on
+  every page lets staff ask about a tenant's payments; a *Bot settings* page turns the bot on and off per
+  tenant and edits its allowed origins, widget embed code, signing secret, AI providers, prompts, cost cap
+  and retention, and shows its conversations and usage. Admin calls AiSupportChat from the server only, so
+  the browser's CSP is unchanged.
 - **Operations.** Serilog JSON logs with correlation ids across services, health endpoints,
   OpenTelemetry metrics and traces, per-key rate limiting, security headers and a gitleaks secret scan in
   CI.
@@ -208,6 +215,7 @@ curl -s -X POST "$API/v1/payments" \
 # Read-only support view for the AI chat agent (separate key type)
 curl -s "$API/support/v1/payments/ORDER-1001" -H "X-Api-Key: $SUPPORT_KEY"
 # 200 {"reference":"ORDER-1001","status":"Succeeded","amount":150.00,"currency":"THB","provider":"mockpay-a","failureCode":null,...}
+curl -s "$API/support/v1/payouts/PAYOUT-2001" -H "X-Api-Key: $SUPPORT_KEY"
 ```
 
 Errors are RFC 7807 `application/problem+json`. Requests over the per-key limit get 429 with `Retry-After`.
@@ -228,6 +236,35 @@ The screenshots show the Thai UI; English is one click away in the sidebar.
 
 Roles: **Admin** manages everything, **Operator** edits configuration and channels, **Viewer** can only
 read. Every action checks the role on the server as well; the UI only hides buttons.
+
+### AI support chat
+
+| | |
+|---|---|
+| ![Bot settings](docs/images/admin-bot-settings.png) | ![Chat window](docs/images/admin-chat.png) |
+| Bot on/off per tenant, origins, embed code and token sample | Floating chat: pick a tenant, answers stream in |
+
+The console talks to AiSupportChat from its server with a **staff token** made for each call:
+`base64url(json) "." base64url(HMAC-SHA256(secret, first part))` with the staff member's id, name and
+role, the tenant, a random `jti` and a 5-minute lifetime. Configure it with user-secrets or environment
+variables (without them the chat and the page say "not available" and nothing else changes):
+
+```bash
+dotnet user-secrets --project src/Platform.Admin set "AiSupportChat:BaseUrl" "http://localhost:5090/"
+dotnet user-secrets --project src/Platform.Admin set "AiSupportChat:StaffTokenSecret" "<same value as AiSupportChat's Security:StaffTokenSecret, 32+ bytes>"
+# optional, for the embed code when shops reach AiSupportChat at another address:
+dotnet user-secrets --project src/Platform.Admin set "AiSupportChat:PublicUrl" "https://chat.example/"
+```
+
+- **Turning a bot on** issues a new `aisupportchat` support key and hands it to AiSupportChat. If that
+  call fails, the new key is revoked at once, so no key stays active that AiSupportChat does not hold.
+  Repeating it replaces the key.
+- **Turning it off** tells AiSupportChat and revokes the key, even when AiSupportChat cannot be reached
+  (the page then asks to press again so AiSupportChat also forgets it).
+- **Who can do what:** every role can use the chat window (which conversations each role sees is decided
+  by AiSupportChat). Viewers do not see the Bot settings page. Operators can change everything on it
+  except AI API keys and the widget signing secret. Both services check the role, and every change is in
+  the audit log with secrets masked.
 
 ## Observability and security
 
