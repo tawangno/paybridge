@@ -2,6 +2,7 @@ using System.Net;
 using System.Text.Json;
 using FluentAssertions;
 using Microsoft.Extensions.DependencyInjection;
+using Platform.Core.Entities;
 using Platform.Core.Services;
 
 namespace Platform.Api.IntegrationTests.Api;
@@ -89,6 +90,68 @@ public sealed class SupportEndpointTests(ApiTestEnvironment env)
 
         response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
     }
+
+    [Fact]
+    public async Task A_support_key_reads_its_tenants_payout_with_safe_fields_only()
+    {
+        using var tenant = await env.CreateTenantAsync();
+        using var other = await env.CreateTenantAsync();
+        var reference = "SPO-" + Guid.NewGuid().ToString("N")[..10];
+        using (var created = await tenant.CreateAsync("/v1/payouts", new { reference, amount = 20.50m, currency = "THB", provider = "mockpay-b" }))
+        {
+            created.StatusCode.Should().Be(HttpStatusCode.Created);
+        }
+
+        using var support = SupportClient(await IssueAsync(tenant.TenantId, SupportKeyPurpose.AiSupportChat));
+        using var otherSupport = SupportClient(await IssueAsync(other.TenantId, SupportKeyPurpose.AiSupportChat));
+        using var tenantKey = SupportClient(tenant.ApiKey);
+
+        using var response = await support.GetAsync(new Uri($"/support/v1/payouts/{reference}", UriKind.Relative));
+        using var asPayment = await support.GetAsync(new Uri($"/support/v1/payments/{reference}", UriKind.Relative));
+        using var crossTenant = await otherSupport.GetAsync(new Uri($"/support/v1/payouts/{reference}", UriKind.Relative));
+        using var withTenantKey = await tenantKey.GetAsync(new Uri($"/support/v1/payouts/{reference}", UriKind.Relative));
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        body.RootElement.EnumerateObject().Select(p => p.Name).Should().BeEquivalentTo(
+            ["reference", "status", "amount", "currency", "provider", "failureCode", "createdAt", "updatedAt"]);
+        body.RootElement.GetProperty("amount").GetDecimal().Should().Be(20.50m);
+        body.RootElement.GetProperty("provider").GetString().Should().Be("mockpay-b");
+        asPayment.StatusCode.Should().Be(HttpStatusCode.NotFound, "payouts and payments are looked up separately");
+        crossTenant.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        withTenantKey.StatusCode.Should().Be(HttpStatusCode.Unauthorized, "only support keys are accepted");
+    }
+
+    [Fact]
+    public async Task Keys_of_different_purposes_do_not_revoke_each_other()
+    {
+        using var tenant = await env.CreateTenantAsync();
+        var reference = await CreatePaymentAsync(tenant);
+        var keys = env.Api.Services.GetRequiredService<SupportKeyService>();
+        var manual = await IssueAsync(tenant.TenantId);
+        var chat = await IssueAsync(tenant.TenantId, SupportKeyPurpose.AiSupportChat);
+        var chat2 = await IssueAsync(tenant.TenantId, SupportKeyPurpose.AiSupportChat);
+        var manual2 = await IssueAsync(tenant.TenantId);
+
+        (await keys.FindActiveAsync(manual, CancellationToken.None)).Should().BeNull("a new manual key revokes the old manual key");
+        (await keys.FindActiveAsync(chat, CancellationToken.None)).Should().BeNull("a new chat key revokes the old chat key");
+        (await keys.FindActiveAsync(chat2, CancellationToken.None))!.Purpose.Should().Be(SupportKeyPurpose.AiSupportChat, "issuing a manual key leaves the chat key alone");
+        (await keys.FindActiveAsync(manual2, CancellationToken.None))!.Purpose.Should().Be(SupportKeyPurpose.Manual);
+
+        using var response = await SupportClient(chat2).GetAsync(new Uri($"/support/v1/payments/{reference}", UriKind.Relative));
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        (await keys.RevokeAsync(tenant.TenantId, SupportKeyPurpose.AiSupportChat, CancellationToken.None, chat)).Should().BeFalse("only that exact key is revoked");
+        (await keys.RevokeAsync(tenant.TenantId, SupportKeyPurpose.AiSupportChat, CancellationToken.None)).Should().BeTrue();
+        (await keys.RevokeAsync(tenant.TenantId, SupportKeyPurpose.AiSupportChat, CancellationToken.None)).Should().BeFalse("revoking twice is harmless");
+        (await keys.FindActiveAsync(chat2, CancellationToken.None)).Should().BeNull();
+        (await keys.FindActiveAsync(manual2, CancellationToken.None)).Should().NotBeNull("revoking the chat key leaves the manual key alone");
+        (await keys.HasActiveAsync(tenant.TenantId, SupportKeyPurpose.AiSupportChat, CancellationToken.None)).Should().BeFalse();
+        (await keys.HasActiveAsync(tenant.TenantId, SupportKeyPurpose.Manual, CancellationToken.None)).Should().BeTrue();
+    }
+
+    private Task<string> IssueAsync(Guid tenantId, SupportKeyPurpose purpose) =>
+        env.Api.Services.GetRequiredService<SupportKeyService>().IssueAsync(tenantId, purpose, CancellationToken.None);
 
     private Task<string> IssueAsync(Guid tenantId) =>
         env.Api.Services.GetRequiredService<SupportKeyService>().IssueAsync(tenantId, CancellationToken.None);

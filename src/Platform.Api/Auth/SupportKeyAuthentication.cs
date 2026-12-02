@@ -12,6 +12,7 @@ public static class SupportKeyDefaults
     public const string Policy = "Support";
     public const string KeyTypeClaim = "key_type";
     public const string KeyType = "support";
+    public const string PurposeClaim = "key_purpose";
 }
 
 /// <summary>
@@ -43,6 +44,7 @@ public sealed class SupportKeyAuthenticationHandler(
                 new Claim(ApiKeyDefaults.TenantIdClaim, owner.TenantId.ToString()),
                 new Claim(ClaimTypes.Name, owner.TenantName),
                 new Claim(SupportKeyDefaults.KeyTypeClaim, SupportKeyDefaults.KeyType),
+                new Claim(SupportKeyDefaults.PurposeClaim, owner.Purpose.ToString()),
             ],
             SupportKeyDefaults.Scheme);
         return AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(identity), SupportKeyDefaults.Scheme));

@@ -557,6 +557,13 @@ namespace Platform.Core.Data.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
 
+                    b.Property<string>("Purpose")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasDefaultValue("Manual");
+
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uuid");
 
@@ -566,6 +573,11 @@ namespace Platform.Core.Data.Migrations
                         .IsUnique();
 
                     b.HasIndex("TenantId");
+
+                    b.HasIndex("TenantId", "Purpose")
+                        .IsUnique()
+                        .HasDatabaseName("IX_support_api_keys_active_purpose")
+                        .HasFilter("\"IsActive\"");
 
                     b.ToTable("support_api_keys", (string)null);
                 });

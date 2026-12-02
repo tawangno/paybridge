@@ -24,11 +24,23 @@ public sealed class Tenant
 /// A read-only key for the support assistant (an AI chat agent): it can look up the tenant's payments
 /// through <c>/support/v1</c> and nothing else. Only the SHA-256 of the key is stored.
 /// </summary>
+/// <summary>What a read-only support key is for. A tenant has at most one active key per purpose.</summary>
+public enum SupportKeyPurpose
+{
+    /// <summary>Issued on the Tenants page for manual use.</summary>
+    Manual,
+
+    /// <summary>Issued when the AI support chat is enabled for the tenant, and revoked when it is disabled.</summary>
+    AiSupportChat,
+}
+
 public sealed class SupportApiKey
 {
     public Guid Id { get; set; } = Guid.CreateVersion7();
 
     public Guid TenantId { get; set; }
+
+    public SupportKeyPurpose Purpose { get; set; } = SupportKeyPurpose.Manual;
 
     public required string KeyHash { get; set; }
 

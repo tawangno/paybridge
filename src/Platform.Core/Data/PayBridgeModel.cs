@@ -23,8 +23,12 @@ internal static class PayBridgeModel
         {
             e.ToTable("support_api_keys");
             e.Property(x => x.KeyHash).HasMaxLength(64);
+            e.Property(x => x.Purpose).HasConversion<string>().HasMaxLength(32).HasDefaultValue(SupportKeyPurpose.Manual).HasSentinel((SupportKeyPurpose)(-1));
             e.HasIndex(x => x.KeyHash).IsUnique();
             e.HasIndex(x => x.TenantId);
+
+            // At most one active key per tenant and purpose, enforced by the database as well as the service.
+            e.HasIndex(x => new { x.TenantId, x.Purpose }).IsUnique().HasFilter("\"IsActive\"").HasDatabaseName("IX_support_api_keys_active_purpose");
             e.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
         });
 
