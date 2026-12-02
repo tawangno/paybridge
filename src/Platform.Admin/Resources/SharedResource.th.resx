@@ -12,6 +12,108 @@
   <data name="Audit.Old" xml:space="preserve"><value>ค่าเดิม</value></data>
   <data name="Audit.Title" xml:space="preserve"><value>บันทึกการแก้ไข</value></data>
   <data name="Audit.User" xml:space="preserve"><value>ผู้ใช้</value></data>
+  <data name="Bot.Activate" xml:space="preserve"><value>ใช้เวอร์ชันนี้</value></data>
+  <data name="Bot.Active" xml:space="preserve"><value>ใช้งานอยู่</value></data>
+  <data name="Bot.AdminOnly" xml:space="preserve"><value>เฉพาะ Admin</value></data>
+  <data name="Bot.AllowForm" xml:space="preserve"><value>อนุญาตแบบฟอร์มสำรอง (reference + ยอดเงิน) สำหรับ guest</value></data>
+  <data name="Bot.ApiKey" xml:space="preserve"><value>API key ใหม่</value></data>
+  <data name="Bot.ApiKeyAdminOnly" xml:space="preserve"><value>API key แก้ได้เฉพาะ Admin</value></data>
+  <data name="Bot.ApiKeyKeep" xml:space="preserve"><value>เว้นว่าง = ใช้ key เดิม</value></data>
+  <data name="Bot.CacheReadPrice" xml:space="preserve"><value>ราคา cache read</value></data>
+  <data name="Bot.CacheWritePrice" xml:space="preserve"><value>ราคา cache write</value></data>
+  <data name="Bot.Conversations" xml:space="preserve"><value>บทสนทนา</value></data>
+  <data name="Bot.CopyToEditor" xml:space="preserve"><value>คัดลอกไปแก้</value></data>
+  <data name="Bot.Cost" xml:space="preserve"><value>ค่าใช้จ่าย (USD)</value></data>
+  <data name="Bot.CostCap" xml:space="preserve"><value>เพดานค่าใช้จ่ายต่อวัน (USD)</value></data>
+  <data name="Bot.CreateSecret" xml:space="preserve"><value>สร้าง signing secret</value></data>
+  <data name="Bot.CreatedBy" xml:space="preserve"><value>สร้างโดย</value></data>
+  <data name="Bot.Disable" xml:space="preserve"><value>ปิดบอท</value></data>
+  <data name="Bot.DisableConfirm" xml:space="preserve"><value>ปิดบอทของ {0}? ลูกค้าและเจ้าหน้าที่จะใช้แชตของ tenant นี้ไม่ได้จนกว่าจะเปิดใหม่</value></data>
+  <data name="Bot.Disabled" xml:space="preserve"><value>ปิดบอทแล้ว และเพิกถอน support key แล้ว</value></data>
+  <data name="Bot.Embed" xml:space="preserve"><value>โค้ดติด widget</value></data>
+  <data name="Bot.Enable" xml:space="preserve"><value>เปิดบอท</value></data>
+  <data name="Bot.Enabled" xml:space="preserve"><value>เปิดบอทแล้ว</value></data>
+  <data name="Bot.Error.Denied" xml:space="preserve"><value>บทบาทของคุณทำรายการนี้ไม่ได้</value></data>
+  <data name="Bot.Error.Invalid" xml:space="preserve"><value>ค่าไม่ถูกต้อง: {0}</value></data>
+  <data name="Bot.Error.NotFound" xml:space="preserve"><value>ไม่พบข้อมูล (บอทของ tenant นี้อาจยังไม่เคยเปิด)</value></data>
+  <data name="Bot.Error.Unavailable" xml:space="preserve"><value>ติดต่อ AiSupportChat ไม่ได้ ลองใหม่อีกครั้ง (ถ้ากดเปิดบอทแล้วไม่สำเร็จ key ที่ออกไว้ถูกเพิกถอนแล้ว)</value></data>
+  <data name="Bot.InputPrice" xml:space="preserve"><value>ราคา input</value></data>
+  <data name="Bot.InputTokens" xml:space="preserve"><value>Input tokens</value></data>
+  <data name="Bot.KeyMissing" xml:space="preserve"><value>ยังไม่มี API key</value></data>
+  <data name="Bot.KeySet" xml:space="preserve"><value>มี API key</value></data>
+  <data name="Bot.MaxMessages" xml:space="preserve"><value>ข้อความสูงสุดต่อบทสนทนา</value></data>
+  <data name="Bot.Messages" xml:space="preserve"><value>ข้อความ</value></data>
+  <data name="Bot.Mode" xml:space="preserve"><value>โหมด</value></data>
+  <data name="Bot.ModeCustomer" xml:space="preserve"><value>ลูกค้า</value></data>
+  <data name="Bot.ModeStaff" xml:space="preserve"><value>เจ้าหน้าที่</value></data>
+  <data name="Bot.Model" xml:space="preserve"><value>โมเดล</value></data>
+  <data name="Bot.NewPrompt" xml:space="preserve"><value>Prompt เวอร์ชันใหม่</value></data>
+  <data name="Bot.NoChanges" xml:space="preserve"><value>ยังไม่มีการแก้ค่า</value></data>
+  <data name="Bot.NoConversations" xml:space="preserve"><value>ยังไม่มีบทสนทนา</value></data>
+  <data name="Bot.NoUsage" xml:space="preserve"><value>ยังไม่มีการใช้งาน</value></data>
+  <data name="Bot.NotConfigured" xml:space="preserve"><value>ยังไม่ได้ตั้งค่าการเชื่อมต่อ AiSupportChat (AiSupportChat:BaseUrl และ AiSupportChat:StaffTokenSecret)</value></data>
+  <data name="Bot.Off" xml:space="preserve"><value>ปิด</value></data>
+  <data name="Bot.On" xml:space="preserve"><value>เปิด</value></data>
+  <data name="Bot.Origins" xml:space="preserve"><value>เว็บไซต์ที่อนุญาต (origin)</value></data>
+  <data name="Bot.OriginsHelp" xml:space="preserve"><value>บรรทัดละหนึ่ง เช่น https://shop.example (http ได้เฉพาะ localhost)</value></data>
+  <data name="Bot.OutputPrice" xml:space="preserve"><value>ราคา output</value></data>
+  <data name="Bot.OutputTokens" xml:space="preserve"><value>Output tokens</value></data>
+  <data name="Bot.PickTenant" xml:space="preserve"><value>เลือก tenant ทางซ้ายเพื่อดูและแก้ค่าบอท</value></data>
+  <data name="Bot.Priority" xml:space="preserve"><value>ลำดับ</value></data>
+  <data name="Bot.Progress" xml:space="preserve"><value>เปิดบอทแล้ว {0} จาก {1} tenant</value></data>
+  <data name="Bot.PromptActive" xml:space="preserve"><value>เวอร์ชัน {0} ใช้งานอยู่</value></data>
+  <data name="Bot.PromptHelp" xml:space="preserve"><value>บันทึกแล้วใช้ทันทีกับบทสนทนาใหม่ บทสนทนาที่เปิดอยู่ใช้เวอร์ชันเดิมต่อ</value></data>
+  <data name="Bot.Provider" xml:space="preserve"><value>AI</value></data>
+  <data name="Bot.ProviderEnabled" xml:space="preserve"><value>เปิดใช้</value></data>
+  <data name="Bot.ProvidersHelp" xml:space="preserve"><value>ลำดับน้อยใช้ก่อน ถ้าตัวแรกล่มจะสลับไปตัวถัดไปอัตโนมัติ ราคาเป็น USD ต่อล้าน token</value></data>
+  <data name="Bot.Retention" xml:space="preserve"><value>เก็บบทสนทนา (วัน)</value></data>
+  <data name="Bot.RotateConfirm" xml:space="preserve"><value>สร้าง signing secret ใหม่ให้ {0}? token ที่ร้านสร้างด้วย secret เดิมจะใช้ไม่ได้ทันที</value></data>
+  <data name="Bot.RotateSecret" xml:space="preserve"><value>หมุน signing secret</value></data>
+  <data name="Bot.SaveAndActivate" xml:space="preserve"><value>บันทึกและใช้งาน</value></data>
+  <data name="Bot.Saved" xml:space="preserve"><value>บันทึกแล้ว</value></data>
+  <data name="Bot.SecretIssued" xml:space="preserve"><value>Signing secret ใหม่</value></data>
+  <data name="Bot.SecretMissing" xml:space="preserve"><value>ยังไม่ได้ตั้ง</value></data>
+  <data name="Bot.SecretOnce" xml:space="preserve"><value>แสดงครั้งเดียวเท่านั้น ส่งให้ร้านเก็บไว้บนเซิร์ฟเวอร์</value></data>
+  <data name="Bot.SecretSet" xml:space="preserve"><value>ตั้งแล้ว</value></data>
+  <data name="Bot.Settings" xml:space="preserve"><value>ค่าตั้งของบอท</value></data>
+  <data name="Bot.SigningSecret" xml:space="preserve"><value>Signing secret</value></data>
+  <data name="Bot.StartedBy" xml:space="preserve"><value>เริ่มโดย</value></data>
+  <data name="Bot.TabBots" xml:space="preserve"><value>บอทของแต่ละ tenant</value></data>
+  <data name="Bot.TabHistory" xml:space="preserve"><value>ประวัติการแก้</value></data>
+  <data name="Bot.TabPrompts" xml:space="preserve"><value>Prompt</value></data>
+  <data name="Bot.TabProviders" xml:space="preserve"><value>AI ที่ใช้</value></data>
+  <data name="Bot.TenantDisabled" xml:space="preserve"><value>tenant ถูกปิดอยู่ ต้องเปิด tenant ก่อน</value></data>
+  <data name="Bot.Title" xml:space="preserve"><value>ตั้งค่าบอท</value></data>
+  <data name="Bot.Token" xml:space="preserve"><value>ตัวอย่างการสร้าง customer token</value></data>
+  <data name="Bot.TokenHelp" xml:space="preserve"><value>เซิร์ฟเวอร์ของร้านสร้าง token ด้วย signing secret แล้วส่งให้หน้าเว็บ ห้ามใส่ secret ในเบราว์เซอร์</value></data>
+  <data name="Bot.Usage" xml:space="preserve"><value>การใช้งาน 30 วันล่าสุด</value></data>
+  <data name="Bot.Version" xml:space="preserve"><value>เวอร์ชัน</value></data>
+  <data name="Bot.View" xml:space="preserve"><value>ดู</value></data>
+  <data name="Bot.WidgetId" xml:space="preserve"><value>Widget id</value></data>
+  <data name="Chat.Error.BotDisabled" xml:space="preserve"><value>บอทของ tenant นี้ถูกปิดอยู่</value></data>
+  <data name="Chat.Error.CostCap" xml:space="preserve"><value>บอทของ tenant นี้ถึงเพดานค่าใช้จ่ายของวันนี้แล้ว</value></data>
+  <data name="Chat.Error.Denied" xml:space="preserve"><value>คุณไม่มีสิทธิ์ทำรายการนี้</value></data>
+  <data name="Chat.Error.MessageLimit" xml:space="preserve"><value>บทสนทนานี้ถึงจำนวนข้อความสูงสุดแล้ว เริ่มบทสนทนาใหม่</value></data>
+  <data name="Chat.Error.NoProvider" xml:space="preserve"><value>ยังไม่มี AI ที่พร้อมใช้งาน (ดูหน้าตั้งค่าบอท)</value></data>
+  <data name="Chat.Error.NotFound" xml:space="preserve"><value>ไม่พบบทสนทนานี้ หรือคุณไม่มีสิทธิ์ดู</value></data>
+  <data name="Chat.Error.RateLimited" xml:space="preserve"><value>ส่งถี่เกินไป รอสักครู่แล้วลองใหม่</value></data>
+  <data name="Chat.Error.Rejected" xml:space="preserve"><value>ข้อความถูกปฏิเสธ (ว่างหรือยาวเกิน 2,000 ตัวอักษร)</value></data>
+  <data name="Chat.Hint" xml:space="preserve"><value>ถามสถานะรายการด้วย reference เช่น "ORDER-1001 สถานะอะไร"</value></data>
+  <data name="Chat.History" xml:space="preserve"><value>ประวัติ</value></data>
+  <data name="Chat.LookingUp" xml:space="preserve"><value>กำลังค้นข้อมูลรายการ…</value></data>
+  <data name="Chat.New" xml:space="preserve"><value>บทสนทนาใหม่</value></data>
+  <data name="Chat.NoHistory" xml:space="preserve"><value>ยังไม่มีบทสนทนา</value></data>
+  <data name="Chat.NoTenants" xml:space="preserve"><value>ยังไม่มี tenant ที่เปิดบอท</value></data>
+  <data name="Chat.Open" xml:space="preserve"><value>ถามผู้ช่วย AI</value></data>
+  <data name="Chat.PickTenant" xml:space="preserve"><value>เลือก tenant…</value></data>
+  <data name="Chat.PickTenantFirst" xml:space="preserve"><value>เลือก tenant ที่ต้องการถามก่อน</value></data>
+  <data name="Chat.Placeholder" xml:space="preserve"><value>พิมพ์คำถาม…</value></data>
+  <data name="Chat.ReadOnly" xml:space="preserve"><value>บทสนทนานี้เป็นของเจ้าหน้าที่คนอื่น ดูได้อย่างเดียว</value></data>
+  <data name="Chat.Send" xml:space="preserve"><value>ส่ง</value></data>
+  <data name="Chat.Tenant" xml:space="preserve"><value>Tenant</value></data>
+  <data name="Chat.Thinking" xml:space="preserve"><value>กำลังคิด…</value></data>
+  <data name="Chat.Title" xml:space="preserve"><value>ผู้ช่วย AI</value></data>
+  <data name="Chat.Unavailable" xml:space="preserve"><value>ผู้ช่วย AI ไม่พร้อมใช้งานในขณะนี้ ส่วนอื่นของระบบยังใช้งานได้ตามปกติ</value></data>
   <data name="Common.All" xml:space="preserve"><value>ทั้งหมด</value></data>
   <data name="Common.Amount" xml:space="preserve"><value>ยอดเงิน</value></data>
   <data name="Common.Close" xml:space="preserve"><value>ปิด</value></data>
@@ -23,8 +125,8 @@
   <data name="Common.Forbidden" xml:space="preserve"><value>บทบาทของคุณไม่มีสิทธิ์เปิดหน้านี้</value></data>
   <data name="Common.Loading" xml:space="preserve"><value>กำลังโหลด…</value></data>
   <data name="Common.Name" xml:space="preserve"><value>ชื่อ</value></data>
-  <data name="Common.PageOfMany" xml:space="preserve"><value>หน้า {0} (มากกว่า {1} รายการ)</value></data>
   <data name="Common.PageOf" xml:space="preserve"><value>หน้า {0} จาก {1} ({2} รายการ)</value></data>
+  <data name="Common.PageOfMany" xml:space="preserve"><value>หน้า {0} (มากกว่า {1} รายการ)</value></data>
   <data name="Common.Pages" xml:space="preserve"><value>หน้า</value></data>
   <data name="Common.Provider" xml:space="preserve"><value>ผู้ให้บริการ</value></data>
   <data name="Common.ReadOnly" xml:space="preserve"><value>อ่านอย่างเดียว</value></data>
@@ -40,8 +142,8 @@
   <data name="Config.Empty.Body" xml:space="preserve"><value>เลือก tenant ทางซ้ายเพื่อดูหรือแก้ไขการตั้งค่าผู้ให้บริการ</value></data>
   <data name="Config.Empty.Title" xml:space="preserve"><value>ยังไม่ได้เลือก tenant</value></data>
   <data name="Config.Enabled" xml:space="preserve"><value>เปิดใช้ช่องทางนี้</value></data>
-  <data name="Config.MerchantId" xml:space="preserve"><value>Merchant ID</value></data>
   <data name="Config.ListCapped" xml:space="preserve"><value>แสดง {0} รายการแรกจาก {1} tenant พิมพ์ในช่องค้นหาเพื่อจำกัดรายการ</value></data>
+  <data name="Config.MerchantId" xml:space="preserve"><value>Merchant ID</value></data>
   <data name="Config.NoMatch" xml:space="preserve"><value>ไม่พบ tenant ที่ตรงกับ "{0}"</value></data>
   <data name="Config.NoTenants" xml:space="preserve"><value>ยังไม่มี tenant</value></data>
   <data name="Config.Progress" xml:space="preserve"><value>ตั้งค่าแล้ว {0} จาก {1}</value></data>
@@ -69,6 +171,7 @@
   <data name="Login.Submit" xml:space="preserve"><value>เข้าสู่ระบบ</value></data>
   <data name="Login.Title" xml:space="preserve"><value>เข้าสู่ระบบ</value></data>
   <data name="Nav.Audit" xml:space="preserve"><value>บันทึกการแก้ไข</value></data>
+  <data name="Nav.BotSettings" xml:space="preserve"><value>ตั้งค่าบอท</value></data>
   <data name="Nav.Configuration" xml:space="preserve"><value>การตั้งค่า</value></data>
   <data name="Nav.Dashboard" xml:space="preserve"><value>ภาพรวม</value></data>
   <data name="Nav.Label" xml:space="preserve"><value>เมนูหลัก</value></data>

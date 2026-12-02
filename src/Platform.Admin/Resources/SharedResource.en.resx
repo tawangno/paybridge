@@ -12,6 +12,108 @@
   <data name="Audit.Old" xml:space="preserve"><value>Old values</value></data>
   <data name="Audit.Title" xml:space="preserve"><value>Audit log</value></data>
   <data name="Audit.User" xml:space="preserve"><value>User</value></data>
+  <data name="Bot.Activate" xml:space="preserve"><value>Activate</value></data>
+  <data name="Bot.Active" xml:space="preserve"><value>Active</value></data>
+  <data name="Bot.AdminOnly" xml:space="preserve"><value>Admin only</value></data>
+  <data name="Bot.AllowForm" xml:space="preserve"><value>Allow the guest form (reference + amount)</value></data>
+  <data name="Bot.ApiKey" xml:space="preserve"><value>New API key</value></data>
+  <data name="Bot.ApiKeyAdminOnly" xml:space="preserve"><value>Only Admins can change API keys.</value></data>
+  <data name="Bot.ApiKeyKeep" xml:space="preserve"><value>Leave blank to keep the current key</value></data>
+  <data name="Bot.CacheReadPrice" xml:space="preserve"><value>Cache read price</value></data>
+  <data name="Bot.CacheWritePrice" xml:space="preserve"><value>Cache write price</value></data>
+  <data name="Bot.Conversations" xml:space="preserve"><value>Conversations</value></data>
+  <data name="Bot.CopyToEditor" xml:space="preserve"><value>Copy to editor</value></data>
+  <data name="Bot.Cost" xml:space="preserve"><value>Cost (USD)</value></data>
+  <data name="Bot.CostCap" xml:space="preserve"><value>Daily cost cap (USD)</value></data>
+  <data name="Bot.CreateSecret" xml:space="preserve"><value>Create signing secret</value></data>
+  <data name="Bot.CreatedBy" xml:space="preserve"><value>Created by</value></data>
+  <data name="Bot.Disable" xml:space="preserve"><value>Turn off</value></data>
+  <data name="Bot.DisableConfirm" xml:space="preserve"><value>Turn off the assistant for {0}? Customers and staff cannot chat about this tenant until it is turned on again.</value></data>
+  <data name="Bot.Disabled" xml:space="preserve"><value>The assistant is off and its support key was revoked.</value></data>
+  <data name="Bot.Embed" xml:space="preserve"><value>Embed code</value></data>
+  <data name="Bot.Enable" xml:space="preserve"><value>Turn on</value></data>
+  <data name="Bot.Enabled" xml:space="preserve"><value>The assistant is on.</value></data>
+  <data name="Bot.Error.Denied" xml:space="preserve"><value>Your role cannot do this.</value></data>
+  <data name="Bot.Error.Invalid" xml:space="preserve"><value>Invalid value: {0}</value></data>
+  <data name="Bot.Error.NotFound" xml:space="preserve"><value>Not found (the tenant's bot may never have been turned on).</value></data>
+  <data name="Bot.Error.Unavailable" xml:space="preserve"><value>AiSupportChat could not be reached. Try again (if turning the bot on failed, the key it issued was revoked).</value></data>
+  <data name="Bot.InputPrice" xml:space="preserve"><value>Input price</value></data>
+  <data name="Bot.InputTokens" xml:space="preserve"><value>Input tokens</value></data>
+  <data name="Bot.KeyMissing" xml:space="preserve"><value>No API key</value></data>
+  <data name="Bot.KeySet" xml:space="preserve"><value>API key set</value></data>
+  <data name="Bot.MaxMessages" xml:space="preserve"><value>Messages per conversation</value></data>
+  <data name="Bot.Messages" xml:space="preserve"><value>Messages</value></data>
+  <data name="Bot.Mode" xml:space="preserve"><value>Mode</value></data>
+  <data name="Bot.ModeCustomer" xml:space="preserve"><value>Customer</value></data>
+  <data name="Bot.ModeStaff" xml:space="preserve"><value>Staff</value></data>
+  <data name="Bot.Model" xml:space="preserve"><value>Model</value></data>
+  <data name="Bot.NewPrompt" xml:space="preserve"><value>New prompt version</value></data>
+  <data name="Bot.NoChanges" xml:space="preserve"><value>No changes yet.</value></data>
+  <data name="Bot.NoConversations" xml:space="preserve"><value>No conversations yet.</value></data>
+  <data name="Bot.NoUsage" xml:space="preserve"><value>No usage yet.</value></data>
+  <data name="Bot.NotConfigured" xml:space="preserve"><value>The AiSupportChat connection is not configured (AiSupportChat:BaseUrl and AiSupportChat:StaffTokenSecret).</value></data>
+  <data name="Bot.Off" xml:space="preserve"><value>Off</value></data>
+  <data name="Bot.On" xml:space="preserve"><value>On</value></data>
+  <data name="Bot.Origins" xml:space="preserve"><value>Allowed origins</value></data>
+  <data name="Bot.OriginsHelp" xml:space="preserve"><value>One per line, e.g. https://shop.example (http only for localhost).</value></data>
+  <data name="Bot.OutputPrice" xml:space="preserve"><value>Output price</value></data>
+  <data name="Bot.OutputTokens" xml:space="preserve"><value>Output tokens</value></data>
+  <data name="Bot.PickTenant" xml:space="preserve"><value>Choose a tenant on the left to see and change its bot.</value></data>
+  <data name="Bot.Priority" xml:space="preserve"><value>Priority</value></data>
+  <data name="Bot.Progress" xml:space="preserve"><value>Enabled for {0} of {1} tenants</value></data>
+  <data name="Bot.PromptActive" xml:space="preserve"><value>Version {0} is active.</value></data>
+  <data name="Bot.PromptHelp" xml:space="preserve"><value>Applies to new conversations at once; open conversations keep their version.</value></data>
+  <data name="Bot.Provider" xml:space="preserve"><value>Provider</value></data>
+  <data name="Bot.ProviderEnabled" xml:space="preserve"><value>Enabled</value></data>
+  <data name="Bot.ProvidersHelp" xml:space="preserve"><value>Lower priority is tried first; if it fails the next one takes over. Prices are USD per million tokens.</value></data>
+  <data name="Bot.Retention" xml:space="preserve"><value>Keep conversations (days)</value></data>
+  <data name="Bot.RotateConfirm" xml:space="preserve"><value>Create a new signing secret for {0}? Tokens made with the old secret stop working at once.</value></data>
+  <data name="Bot.RotateSecret" xml:space="preserve"><value>Rotate signing secret</value></data>
+  <data name="Bot.SaveAndActivate" xml:space="preserve"><value>Save and activate</value></data>
+  <data name="Bot.Saved" xml:space="preserve"><value>Saved.</value></data>
+  <data name="Bot.SecretIssued" xml:space="preserve"><value>New signing secret</value></data>
+  <data name="Bot.SecretMissing" xml:space="preserve"><value>not set</value></data>
+  <data name="Bot.SecretOnce" xml:space="preserve"><value>Shown once only. Give it to the shop to keep on its server.</value></data>
+  <data name="Bot.SecretSet" xml:space="preserve"><value>set</value></data>
+  <data name="Bot.Settings" xml:space="preserve"><value>Bot settings</value></data>
+  <data name="Bot.SigningSecret" xml:space="preserve"><value>Signing secret</value></data>
+  <data name="Bot.StartedBy" xml:space="preserve"><value>Started by</value></data>
+  <data name="Bot.TabBots" xml:space="preserve"><value>Tenant bots</value></data>
+  <data name="Bot.TabHistory" xml:space="preserve"><value>Change history</value></data>
+  <data name="Bot.TabPrompts" xml:space="preserve"><value>Prompts</value></data>
+  <data name="Bot.TabProviders" xml:space="preserve"><value>AI providers</value></data>
+  <data name="Bot.TenantDisabled" xml:space="preserve"><value>The tenant is disabled; enable it first.</value></data>
+  <data name="Bot.Title" xml:space="preserve"><value>Bot settings</value></data>
+  <data name="Bot.Token" xml:space="preserve"><value>Making a customer token</value></data>
+  <data name="Bot.TokenHelp" xml:space="preserve"><value>The shop's server signs the token with the signing secret and hands it to the page. Never put the secret in the browser.</value></data>
+  <data name="Bot.Usage" xml:space="preserve"><value>Usage, last 30 days</value></data>
+  <data name="Bot.Version" xml:space="preserve"><value>Version</value></data>
+  <data name="Bot.View" xml:space="preserve"><value>View</value></data>
+  <data name="Bot.WidgetId" xml:space="preserve"><value>Widget id</value></data>
+  <data name="Chat.Error.BotDisabled" xml:space="preserve"><value>The assistant is turned off for this tenant.</value></data>
+  <data name="Chat.Error.CostCap" xml:space="preserve"><value>The assistant has reached today's cost cap for this tenant.</value></data>
+  <data name="Chat.Error.Denied" xml:space="preserve"><value>You are not allowed to do this.</value></data>
+  <data name="Chat.Error.MessageLimit" xml:space="preserve"><value>This conversation has reached its message limit. Start a new one.</value></data>
+  <data name="Chat.Error.NoProvider" xml:space="preserve"><value>No AI provider is available (see Bot settings).</value></data>
+  <data name="Chat.Error.NotFound" xml:space="preserve"><value>Conversation not found, or you may not see it.</value></data>
+  <data name="Chat.Error.RateLimited" xml:space="preserve"><value>Too many messages. Wait a moment and try again.</value></data>
+  <data name="Chat.Error.Rejected" xml:space="preserve"><value>The message was rejected (empty or longer than 2,000 characters).</value></data>
+  <data name="Chat.Hint" xml:space="preserve"><value>Ask about a transaction by its reference, e.g. "What is the status of ORDER-1001?"</value></data>
+  <data name="Chat.History" xml:space="preserve"><value>History</value></data>
+  <data name="Chat.LookingUp" xml:space="preserve"><value>Looking up the transaction…</value></data>
+  <data name="Chat.New" xml:space="preserve"><value>New chat</value></data>
+  <data name="Chat.NoHistory" xml:space="preserve"><value>No conversations yet.</value></data>
+  <data name="Chat.NoTenants" xml:space="preserve"><value>No tenant has the assistant enabled yet.</value></data>
+  <data name="Chat.Open" xml:space="preserve"><value>Ask the AI assistant</value></data>
+  <data name="Chat.PickTenant" xml:space="preserve"><value>Choose a tenant…</value></data>
+  <data name="Chat.PickTenantFirst" xml:space="preserve"><value>Choose the tenant to ask about first.</value></data>
+  <data name="Chat.Placeholder" xml:space="preserve"><value>Type your question…</value></data>
+  <data name="Chat.ReadOnly" xml:space="preserve"><value>This conversation belongs to someone else. You can read it but not continue it.</value></data>
+  <data name="Chat.Send" xml:space="preserve"><value>Send</value></data>
+  <data name="Chat.Tenant" xml:space="preserve"><value>Tenant</value></data>
+  <data name="Chat.Thinking" xml:space="preserve"><value>Thinking…</value></data>
+  <data name="Chat.Title" xml:space="preserve"><value>AI assistant</value></data>
+  <data name="Chat.Unavailable" xml:space="preserve"><value>The AI assistant is not available right now. The rest of the console works as usual.</value></data>
   <data name="Common.All" xml:space="preserve"><value>All</value></data>
   <data name="Common.Amount" xml:space="preserve"><value>Amount</value></data>
   <data name="Common.Close" xml:space="preserve"><value>Close</value></data>
@@ -23,8 +125,8 @@
   <data name="Common.Forbidden" xml:space="preserve"><value>Your role cannot open this page.</value></data>
   <data name="Common.Loading" xml:space="preserve"><value>Loading…</value></data>
   <data name="Common.Name" xml:space="preserve"><value>Name</value></data>
-  <data name="Common.PageOfMany" xml:space="preserve"><value>Page {0} (more than {1} items)</value></data>
   <data name="Common.PageOf" xml:space="preserve"><value>Page {0} of {1} ({2} items)</value></data>
+  <data name="Common.PageOfMany" xml:space="preserve"><value>Page {0} (more than {1} items)</value></data>
   <data name="Common.Pages" xml:space="preserve"><value>Pages</value></data>
   <data name="Common.Provider" xml:space="preserve"><value>Provider</value></data>
   <data name="Common.ReadOnly" xml:space="preserve"><value>Read only</value></data>
@@ -40,8 +142,8 @@
   <data name="Config.Empty.Body" xml:space="preserve"><value>Select a tenant on the left to view or edit its provider configuration.</value></data>
   <data name="Config.Empty.Title" xml:space="preserve"><value>No tenant selected</value></data>
   <data name="Config.Enabled" xml:space="preserve"><value>Channel enabled</value></data>
-  <data name="Config.MerchantId" xml:space="preserve"><value>Merchant ID</value></data>
   <data name="Config.ListCapped" xml:space="preserve"><value>Showing the first {0} of {1} tenants. Type in the search box to narrow the list.</value></data>
+  <data name="Config.MerchantId" xml:space="preserve"><value>Merchant ID</value></data>
   <data name="Config.NoMatch" xml:space="preserve"><value>No tenants match "{0}".</value></data>
   <data name="Config.NoTenants" xml:space="preserve"><value>No tenants yet.</value></data>
   <data name="Config.Progress" xml:space="preserve"><value>{0} of {1} configured</value></data>
@@ -69,6 +171,7 @@
   <data name="Login.Submit" xml:space="preserve"><value>Sign in</value></data>
   <data name="Login.Title" xml:space="preserve"><value>Sign in</value></data>
   <data name="Nav.Audit" xml:space="preserve"><value>Audit log</value></data>
+  <data name="Nav.BotSettings" xml:space="preserve"><value>Bot settings</value></data>
   <data name="Nav.Configuration" xml:space="preserve"><value>Configuration</value></data>
   <data name="Nav.Dashboard" xml:space="preserve"><value>Dashboard</value></data>
   <data name="Nav.Label" xml:space="preserve"><value>Main navigation</value></data>

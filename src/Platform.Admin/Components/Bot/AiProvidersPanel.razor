@@ -1,0 +1,149 @@
+@inject IBotSettings Settings
+@inject IStringLocalizer<SharedResource> L
+
+<p class="muted">@L["Bot.ProvidersHelp"]</p>
+
+@if (message is not null)
+{
+    <p class="alert @(messageIsError ? "error" : "ok")" role="status" data-testid="provider-message">@message</p>
+}
+
+@if (rows is null)
+{
+    <p class="muted">@L["Common.Loading"]</p>
+}
+else
+{
+    @foreach (var row in rows)
+    {
+        <form class="card" @onsubmit="() => SaveAsync(row)" data-testid="provider-@row.Provider">
+            <header><h3>@row.Provider</h3>
+                @if (row.HasApiKey)
+                {
+                    <span class="badge ok">@L["Bot.KeySet"]</span>
+                }
+                else
+                {
+                    <span class="badge todo">@L["Bot.KeyMissing"]</span>
+                }
+            </header>
+            <fieldset disabled="@busy">
+                <label>@L["Bot.Model"] <input type="text" maxlength="100" @bind="row.Model" /></label>
+                <label>@L["Bot.Priority"] <input type="number" min="0" max="100" @bind="row.Priority" /></label>
+                <label class="toggle"><input type="checkbox" @bind="row.IsEnabled" /> @L["Bot.ProviderEnabled"]</label>
+                <label>@L["Bot.InputPrice"] <input type="number" min="0" step="0.0001" @bind="row.InputPrice" /></label>
+                <label>@L["Bot.OutputPrice"] <input type="number" min="0" step="0.0001" @bind="row.OutputPrice" /></label>
+                <label>@L["Bot.CacheReadPrice"] <input type="number" min="0" step="0.0001" @bind="row.CacheReadPrice" /></label>
+                <label>@L["Bot.CacheWritePrice"] <input type="number" min="0" step="0.0001" @bind="row.CacheWritePrice" /></label>
+                @if (CanAdminister)
+                {
+                    <label>
+                        @L["Bot.ApiKey"]
+                        <input type="password" autocomplete="off" maxlength="500" @bind="row.NewApiKey" placeholder="@L["Bot.ApiKeyKeep"]" data-testid="provider-key-@row.Provider" />
+                    </label>
+                }
+                else
+                {
+                    <p class="muted" data-testid="provider-key-admin-only">@L["Bot.ApiKeyAdminOnly"]</p>
+                }
+                <button type="submit" class="primary">@L["Common.Save"]</button>
+            </fieldset>
+        </form>
+    }
+}
+
+@code {
+    /// <summary>Editable copy of a provider. The API key field is write-only: it starts empty and is cleared after saving.</summary>
+    private sealed class Row
+    {
+        public required string Provider { get; init; }
+
+        public bool HasApiKey { get; set; }
+
+        public string Model { get; set; } = string.Empty;
+
+        public int Priority { get; set; }
+
+        public bool IsEnabled { get; set; }
+
+        public decimal InputPrice { get; set; }
+
+        public decimal OutputPrice { get; set; }
+
+        public decimal CacheReadPrice { get; set; }
+
+        public decimal CacheWritePrice { get; set; }
+
+        public string? NewApiKey { get; set; }
+
+        public static Row From(AiProviderInfo p) => new()
+        {
+            Provider = p.Provider,
+            HasApiKey = p.HasApiKey,
+            Model = p.Model,
+            Priority = p.Priority,
+            IsEnabled = p.IsEnabled,
+            InputPrice = p.InputPricePerMTok,
+            OutputPrice = p.OutputPricePerMTok,
+            CacheReadPrice = p.CacheReadPricePerMTok,
+            CacheWritePrice = p.CacheWritePricePerMTok,
+        };
+    }
+
+    /// <summary>Providers AiSupportChat supports; shown even before they are configured.</summary>
+    private static readonly string[] Known = ["claude", "gemini"];
+
+    private List<Row>? rows;
+    private string? message;
+    private bool messageIsError;
+    private bool busy;
+
+    [Parameter, EditorRequired]
+    public ClaimsPrincipal User { get; set; } = default!;
+
+    [Parameter]
+    public bool CanAdminister { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        var result = await Settings.ProvidersAsync(User);
+        if (!result.Succeeded)
+        {
+            messageIsError = true;
+            message = BotMessages.Describe(L, result);
+        }
+
+        var existing = (result.Value ?? []).Select(Row.From).ToList();
+        rows = existing.Concat(Known.Where(k => existing.All(e => e.Provider != k)).Select(k => new Row { Provider = k, Priority = existing.Count + 1 }))
+            .OrderBy(r => r.Priority).ToList();
+    }
+
+    private async Task SaveAsync(Row row)
+    {
+        busy = true;
+        message = null;
+        try
+        {
+            var update = new AiProviderUpdate(row.Model, row.Priority, row.IsEnabled, row.InputPrice, row.OutputPrice, row.CacheReadPrice, row.CacheWritePrice,
+                string.IsNullOrWhiteSpace(row.NewApiKey) ? null : row.NewApiKey.Trim());
+            var result = await Settings.SaveProviderAsync(User, row.Provider, update);
+            messageIsError = !result.Succeeded;
+            message = result.Succeeded ? L["Bot.Saved"] : BotMessages.Describe(L, result);
+            if (result.Value is { } saved)
+            {
+                row.HasApiKey = saved.HasApiKey;
+            }
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            messageIsError = true;
+            message = ex.Message;
+        }
+        finally
+        {
+            // Never keep a typed key in the circuit or send it back to the browser.
+            row.NewApiKey = null;
+            busy = false;
+        }
+    }
+}

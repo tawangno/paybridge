@@ -13,6 +13,10 @@
                 <NavLink href="payments">@L["Nav.Payments"]</NavLink>
                 <NavLink href="payouts">@L["Nav.Payouts"]</NavLink>
                 <NavLink href="audit">@L["Nav.Audit"]</NavLink>
+                @if (context.User.MayOperate())
+                {
+                    <NavLink href="bot-settings">@L["Nav.BotSettings"]</NavLink>
+                }
 
                 <div class="account">
                     <span class="user">@context.User.Identity?.Name</span>
@@ -33,6 +37,12 @@
     <main class="content">
         @Body
     </main>
+
+    <AuthorizeView>
+        <Authorized>
+            <SupportChatWindow />
+        </Authorized>
+    </AuthorizeView>
 </div>
 
 <div id="blazor-error-ui" data-nosnippet>

@@ -1,0 +1,122 @@
+@inject IBotSettings Settings
+@inject IStringLocalizer<SharedResource> L
+
+<div class="filters">
+    <label>
+        @L["Bot.Mode"]
+        <select value="@mode" @onchange="ChangeModeAsync" data-testid="prompt-mode">
+            <option value="Staff">@L["Bot.ModeStaff"]</option>
+            <option value="Customer">@L["Bot.ModeCustomer"]</option>
+        </select>
+    </label>
+</div>
+
+@if (message is not null)
+{
+    <p class="alert @(messageIsError ? "error" : "ok")" role="status">@message</p>
+}
+
+<form @onsubmit="CreateAsync">
+    <fieldset disabled="@busy">
+        <legend>@L["Bot.NewPrompt"]</legend>
+        <textarea rows="10" maxlength="20000" @bind="draft" data-testid="prompt-draft"></textarea>
+        <small class="muted">@L["Bot.PromptHelp"]</small>
+        <button type="submit" class="primary" disabled="@string.IsNullOrWhiteSpace(draft)">@L["Bot.SaveAndActivate"]</button>
+    </fieldset>
+</form>
+
+@if (prompts is null)
+{
+    <p class="muted">@L["Common.Loading"]</p>
+}
+else
+{
+    <table data-testid="prompt-versions">
+        <thead><tr><th class="num">@L["Bot.Version"]</th><th>@L["Common.Status"]</th><th>@L["Bot.CreatedBy"]</th><th>@L["Common.Created"]</th><th></th></tr></thead>
+        <tbody>
+            @foreach (var p in prompts)
+            {
+                <tr>
+                    <td class="num">@p.Version</td>
+                    <td>@if (p.IsActive) { <span class="badge ok">@L["Bot.Active"]</span> }</td>
+                    <td>@p.CreatedBy</td>
+                    <td>@p.CreatedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)</td>
+                    <td class="actions">
+                        <button type="button" class="link" @onclick="() => draft = p.Text">@L["Bot.CopyToEditor"]</button>
+                        @if (!p.IsActive)
+                        {
+                            <button type="button" @onclick="() => ActivateAsync(p.Version)" disabled="@busy">@L["Bot.Activate"]</button>
+                        }
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private string mode = "Staff";
+    private IReadOnlyList<PromptInfo>? prompts;
+    private string draft = string.Empty;
+    private string? message;
+    private bool messageIsError;
+    private bool busy;
+
+    [Parameter, EditorRequired]
+    public ClaimsPrincipal User { get; set; } = default!;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        var result = await Settings.PromptsAsync(User, mode);
+        prompts = result.Value ?? [];
+        if (!result.Succeeded)
+        {
+            messageIsError = true;
+            message = BotMessages.Describe(L, result);
+        }
+        else if (string.IsNullOrEmpty(draft) && prompts.FirstOrDefault(p => p.IsActive) is { } active)
+        {
+            draft = active.Text;
+        }
+    }
+
+    private async Task ChangeModeAsync(ChangeEventArgs e)
+    {
+        mode = e.Value?.ToString() == "Customer" ? "Customer" : "Staff";
+        draft = string.Empty;
+        message = null;
+        await LoadAsync();
+    }
+
+    private Task CreateAsync() => RunAsync(async () => Report(await Settings.CreatePromptAsync(User, mode, draft)));
+
+    private Task ActivateAsync(int version) => RunAsync(async () => Report(await Settings.ActivatePromptAsync(User, mode, version)));
+
+    private void Report(ChatCallResult<PromptInfo> result)
+    {
+        messageIsError = !result.Succeeded;
+        message = result.Succeeded ? L["Bot.PromptActive", result.Value!.Version] : BotMessages.Describe(L, result);
+    }
+
+    private async Task RunAsync(Func<Task> action)
+    {
+        busy = true;
+        message = null;
+        try
+        {
+            await action();
+            await LoadAsync();
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            messageIsError = true;
+            message = ex.Message;
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+}

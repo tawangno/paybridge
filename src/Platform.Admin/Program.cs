@@ -6,6 +6,7 @@ using Platform.Admin.Components;
 using Platform.Admin.Components.Config;
 using Platform.Admin.Security;
 using Platform.Admin.Services;
+using Platform.Admin.SupportChat;
 using Platform.Core;
 using Platform.Core.Observability;
 using Serilog;
@@ -52,6 +53,13 @@ builder.Services.AddLocalization(o => o.ResourcesPath = "Resources");
 builder.Services.Configure<AdminSeedOptions>(builder.Configuration.GetSection("AdminSeed"));
 builder.Services.AddScoped<AdminOperations>();
 builder.Services.AddScoped<ITenantConfigSource, AdminTenantConfigSource>();
+
+// AiSupportChat: URL and staff-token secret from user-secrets / environment. Called only from this server.
+var chatOptions = builder.Configuration.GetSection(AiSupportChatOptions.SectionName).Get<AiSupportChatOptions>() ?? new AiSupportChatOptions();
+builder.Services.AddSingleton(chatOptions);
+builder.Services.AddSingleton<StaffTokenIssuer>();
+builder.Services.AddHttpClient<AiSupportChatClient>(AiSupportChatClient.HttpClientName, c => c.Timeout = Timeout.InfiniteTimeSpan);
+builder.Services.AddScoped<IBotSettings, BotSettingsOperations>();
 
 builder.Services.AddRazorComponents().AddInteractiveServerComponents();
 

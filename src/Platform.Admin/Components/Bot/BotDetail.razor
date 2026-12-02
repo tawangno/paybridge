@@ -1,0 +1,284 @@
+@inject IBotSettings Settings
+@inject IStringLocalizer<SharedResource> L
+@inject IJSRuntime JS
+
+<div class="card" data-testid="bot-detail">
+    <header>
+        <h2>@Row.Name</h2>
+        @if (Row.BotIsEnabled)
+        {
+            <span class="badge ok">@L["Bot.On"]</span>
+        }
+        else
+        {
+            <span class="badge todo">@L["Bot.Off"]</span>
+        }
+    </header>
+
+    @if (message is not null)
+    {
+        <p class="alert @(messageIsError ? "error" : "ok")" role="status" data-testid="bot-message">@message</p>
+    }
+
+    @if (signingSecret is not null)
+    {
+        <div class="alert key" role="status" data-testid="signing-secret">
+            <strong>@L["Bot.SecretIssued"]</strong>
+            <code>@signingSecret</code>
+            <p>@L["Bot.SecretOnce"]</p>
+            <button type="button" @onclick="() => signingSecret = null">@L["Common.Dismiss"]</button>
+        </div>
+    }
+
+    <div class="actions">
+        @if (Row.BotIsEnabled)
+        {
+            <button type="button" @onclick="DisableAsync" disabled="@busy" data-testid="bot-disable">@L["Bot.Disable"]</button>
+        }
+        else
+        {
+            <button type="button" class="primary" @onclick="EnableAsync" disabled="@(busy || !Row.TenantIsActive)" data-testid="bot-enable">@L["Bot.Enable"]</button>
+            @if (!Row.TenantIsActive)
+            {
+                <span class="muted">@L["Bot.TenantDisabled"]</span>
+            }
+        }
+    </div>
+
+    @if (Row.Bot is { } bot)
+    {
+        <form @onsubmit="SaveAsync" data-testid="bot-form">
+            <fieldset disabled="@busy">
+                <legend>@L["Bot.Settings"]</legend>
+                <label>
+                    @L["Bot.Origins"]
+                    <textarea rows="3" @bind="origins" placeholder="https://shop.example" data-testid="bot-origins"></textarea>
+                    <small class="muted">@L["Bot.OriginsHelp"]</small>
+                </label>
+                <label class="toggle"><input type="checkbox" @bind="allowForm" data-testid="bot-form-toggle" /> @L["Bot.AllowForm"]</label>
+                <label>@L["Bot.CostCap"] <input type="number" min="0" max="10000" step="0.01" @bind="costCap" data-testid="bot-cap" /></label>
+                <label>@L["Bot.MaxMessages"] <input type="number" min="1" max="200" @bind="maxMessages" /></label>
+                <label>@L["Bot.Retention"] <input type="number" min="1" max="365" @bind="retentionDays" /></label>
+                <button type="submit" class="primary" data-testid="bot-save">@L["Common.Save"]</button>
+            </fieldset>
+        </form>
+
+        <section>
+            <h3>@L["Bot.Embed"]</h3>
+            <p class="muted">@L["Bot.WidgetId"]: <code>@bot.WidgetId</code></p>
+            <pre class="snippet" data-testid="embed-code">@BotMessages.EmbedCode(Settings.PublicUrl, bot.WidgetId)</pre>
+            <h3>@L["Bot.Token"]</h3>
+            <p class="muted">@L["Bot.TokenHelp"]</p>
+            <pre class="snippet">@BotMessages.TokenSample(bot.WidgetId)</pre>
+            <p>
+                @L["Bot.SigningSecret"]:
+                <strong>@(bot.HasSigningSecret ? L["Bot.SecretSet"] : L["Bot.SecretMissing"])</strong>
+                @if (CanAdminister)
+                {
+                    <button type="button" @onclick="RotateAsync" disabled="@busy" data-testid="bot-rotate">@(bot.HasSigningSecret ? L["Bot.RotateSecret"] : L["Bot.CreateSecret"])</button>
+                }
+                else
+                {
+                    <span class="muted" data-testid="bot-secret-admin-only">@L["Bot.AdminOnly"]</span>
+                }
+            </p>
+        </section>
+
+        <section>
+            <h3>@L["Bot.Usage"]</h3>
+            @if (usage is null)
+            {
+                <p class="muted">@L["Common.Loading"]</p>
+            }
+            else if (usage.Count == 0)
+            {
+                <p class="muted">@L["Bot.NoUsage"]</p>
+            }
+            else
+            {
+                <table>
+                    <thead><tr><th>@L["Bot.Provider"]</th><th class="num">@L["Bot.InputTokens"]</th><th class="num">@L["Bot.OutputTokens"]</th><th class="num">@L["Bot.Cost"]</th></tr></thead>
+                    <tbody>
+                        @foreach (var u in usage)
+                        {
+                            <tr><td>@u.Provider</td><td class="num">@u.InputTokens.ToString("N0", CultureInfo.InvariantCulture)</td><td class="num">@u.OutputTokens.ToString("N0", CultureInfo.InvariantCulture)</td><td class="num">@u.Cost.ToString("0.0000", CultureInfo.InvariantCulture)</td></tr>
+                        }
+                    </tbody>
+                </table>
+            }
+        </section>
+
+        <section>
+            <h3>@L["Bot.Conversations"]</h3>
+            @if (conversations is null)
+            {
+                <p class="muted">@L["Common.Loading"]</p>
+            }
+            else if (conversations.Count == 0)
+            {
+                <p class="muted">@L["Bot.NoConversations"]</p>
+            }
+            else
+            {
+                <table data-testid="bot-conversations">
+                    <thead><tr><th>@L["Common.Created"]</th><th>@L["Bot.Mode"]</th><th>@L["Bot.StartedBy"]</th><th class="num">@L["Bot.Messages"]</th><th></th></tr></thead>
+                    <tbody>
+                        @foreach (var c in conversations)
+                        {
+                            <tr>
+                                <td>@c.CreatedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)</td>
+                                <td>@c.Mode</td>
+                                <td>@c.StartedByName</td>
+                                <td class="num">@c.UserMessageCount</td>
+                                <td class="actions"><button type="button" class="link" @onclick="() => ShowAsync(c.Id)">@L["Bot.View"]</button></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            }
+
+            @if (detail is not null)
+            {
+                <div class="transcript" data-testid="bot-transcript">
+                    @foreach (var m in detail.Messages.Where(m => m.Kind is "User" or "Assistant"))
+                    {
+                        <div class="chat-message @(m.Kind == "User" ? "user" : "assistant")">@m.Text</div>
+                    }
+                    <button type="button" @onclick="() => detail = null">@L["Common.Close"]</button>
+                </div>
+            }
+        </section>
+    }
+</div>
+
+@code {
+    private string origins = string.Empty;
+    private bool allowForm;
+    private decimal costCap;
+    private int maxMessages;
+    private int retentionDays;
+    private string? signingSecret;
+    private string? message;
+    private bool messageIsError;
+    private bool busy;
+    private IReadOnlyList<UsageInfo>? usage;
+    private IReadOnlyList<ConversationInfo>? conversations;
+    private ConversationDetailInfo? detail;
+    private Guid shownTenant;
+    private DateTimeOffset? shownVersion;
+
+    [Parameter, EditorRequired]
+    public BotTenantRow Row { get; set; } = default!;
+
+    [Parameter, EditorRequired]
+    public ClaimsPrincipal User { get; set; } = default!;
+
+    [Parameter]
+    public bool CanAdminister { get; set; }
+
+    [Parameter]
+    public EventCallback OnChanged { get; set; }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (Row.TenantId != shownTenant)
+        {
+            shownTenant = Row.TenantId;
+            signingSecret = null;
+            message = null;
+            detail = null;
+            usage = null;
+            conversations = null;
+            shownVersion = null;
+        }
+
+        if (Row.Bot is { } bot && bot.UpdatedAt != shownVersion)
+        {
+            shownVersion = bot.UpdatedAt;
+            origins = string.Join('\n', bot.AllowedOrigins);
+            allowForm = bot.AllowFallbackForm;
+            costCap = bot.DailyCostCap;
+            maxMessages = bot.MaxMessagesPerConversation;
+            retentionDays = bot.RetentionDays;
+            await LoadActivityAsync();
+        }
+    }
+
+    private async Task LoadActivityAsync()
+    {
+        var u = await Settings.UsageAsync(User, Row.TenantId);
+        usage = u.Value ?? [];
+        var c = await Settings.ConversationsAsync(User, Row.TenantId);
+        conversations = c.Value ?? [];
+    }
+
+    private Task EnableAsync() => RunAsync(async () => Report(await Settings.EnableAsync(User, Row.TenantId), L["Bot.Enabled"]));
+
+    private async Task DisableAsync()
+    {
+        if (await JS.InvokeAsync<bool>("confirm", L["Bot.DisableConfirm", Row.Name].Value))
+        {
+            await RunAsync(async () => Report(await Settings.DisableAsync(User, Row.TenantId), L["Bot.Disabled"]));
+        }
+    }
+
+    private Task SaveAsync() => RunAsync(async () =>
+    {
+        var patch = new BotSettingsPatch(
+            origins.Split(['\n', '\r', ' ', ','], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
+            allowForm, costCap, maxMessages, retentionDays);
+        Report(await Settings.UpdateAsync(User, Row.TenantId, patch), L["Bot.Saved"]);
+    });
+
+    private async Task RotateAsync()
+    {
+        if (await JS.InvokeAsync<bool>("confirm", L["Bot.RotateConfirm", Row.Name].Value))
+        {
+            await RunAsync(async () =>
+            {
+                var result = await Settings.RotateSigningSecretAsync(User, Row.TenantId);
+                signingSecret = result.Value;
+                Report(result, null);
+            });
+        }
+    }
+
+    private async Task ShowAsync(Guid id)
+    {
+        var result = await Settings.ConversationAsync(User, id);
+        detail = result.Value;
+        if (!result.Succeeded)
+        {
+            Report(result, null);
+        }
+    }
+
+    private void Report<T>(ChatCallResult<T> result, string? success)
+    {
+        messageIsError = !result.Succeeded;
+        message = result.Succeeded ? success : BotMessages.Describe(L, result);
+    }
+
+    private async Task RunAsync(Func<Task> action)
+    {
+        busy = true;
+        message = null;
+        try
+        {
+            await action();
+            if (!messageIsError)
+            {
+                await OnChanged.InvokeAsync();
+            }
+        }
+        catch (Exception ex) when (ex is ArgumentException or UnauthorizedAccessException)
+        {
+            messageIsError = true;
+            message = ex.Message;
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+}

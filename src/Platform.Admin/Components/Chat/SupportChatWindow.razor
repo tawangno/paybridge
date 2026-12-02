@@ -1,0 +1,295 @@
+@implements IDisposable
+@inject AiSupportChatClient Chat
+@inject IStringLocalizer<SharedResource> L
+
+@* Floating support chat on every page. All calls go from this server to AiSupportChat, never from the browser. *@
+<div class="chat-dock">
+    @if (open)
+    {
+        <section class="chat-window" role="dialog" aria-label="@L["Chat.Title"]" data-testid="chat-window">
+            <header>
+                <strong>@L["Chat.Title"]</strong>
+                <button type="button" class="link" @onclick="Close" aria-label="@L["Common.Close"]">✕</button>
+            </header>
+
+            @if (!Chat.IsConfigured || unavailable)
+            {
+                <p class="alert error" data-testid="chat-unavailable">@L["Chat.Unavailable"]</p>
+            }
+            else if (tenants is null)
+            {
+                <p class="muted">@L["Common.Loading"]</p>
+            }
+            else if (tenants.Count == 0)
+            {
+                <p class="muted" data-testid="chat-no-tenants">@L["Chat.NoTenants"]</p>
+            }
+            else
+            {
+                <div class="chat-controls">
+                    <select aria-label="@L["Chat.Tenant"]" data-testid="chat-tenant" value="@tenantId" @onchange="SelectTenantAsync" disabled="@busy">
+                        <option value="">@L["Chat.PickTenant"]</option>
+                        @foreach (var tenant in tenants)
+                        {
+                            <option value="@tenant.TenantId">@tenant.TenantName</option>
+                        }
+                    </select>
+                    @if (tenantId is not null)
+                    {
+                        <button type="button" @onclick="NewConversation" disabled="@busy" data-testid="chat-new">@L["Chat.New"]</button>
+                        <button type="button" @onclick="ToggleHistoryAsync" disabled="@busy" data-testid="chat-history-toggle">@L["Chat.History"]</button>
+                    }
+                </div>
+
+                @if (showHistory)
+                {
+                    <ul class="chat-history" data-testid="chat-history">
+                        @if (history is null)
+                        {
+                            <li class="muted">@L["Common.Loading"]</li>
+                        }
+                        else if (history.Count == 0)
+                        {
+                            <li class="muted">@L["Chat.NoHistory"]</li>
+                        }
+                        else
+                        {
+                            @foreach (var item in history)
+                            {
+                                <li>
+                                    <button type="button" class="link" @onclick="() => OpenPastAsync(item)">
+                                        @item.CreatedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) · @item.StartedByName (@item.UserMessageCount)
+                                    </button>
+                                </li>
+                            }
+                        }
+                    </ul>
+                }
+
+                <div class="chat-messages" aria-live="polite" data-testid="chat-messages">
+                    @if (tenantId is null)
+                    {
+                        <p class="muted">@L["Chat.PickTenantFirst"]</p>
+                    }
+                    else if (messages.Count == 0)
+                    {
+                        <p class="muted">@L["Chat.Hint"]</p>
+                    }
+
+                    @foreach (var message in messages)
+                    {
+                        <div class="chat-message @(message.FromUser ? "user" : "assistant")">@message.Text</div>
+                    }
+
+                    @if (status is not null)
+                    {
+                        <p class="muted" data-testid="chat-status">@status</p>
+                    }
+                </div>
+
+                @if (error is not null)
+                {
+                    <p class="alert error" role="alert" data-testid="chat-error">@error</p>
+                }
+
+                @if (readOnly)
+                {
+                    <p class="muted" data-testid="chat-readonly">@L["Chat.ReadOnly"]</p>
+                }
+                else if (tenantId is not null)
+                {
+                    <form class="chat-input" @onsubmit="SendAsync">
+                        <textarea rows="2" maxlength="2000" @bind="draft" @bind:event="oninput" placeholder="@L["Chat.Placeholder"]"
+                                  aria-label="@L["Chat.Placeholder"]" data-testid="chat-draft" disabled="@busy"></textarea>
+                        <button type="submit" class="primary" disabled="@(busy || string.IsNullOrWhiteSpace(draft))" data-testid="chat-send">@L["Chat.Send"]</button>
+                    </form>
+                }
+            }
+        </section>
+    }
+    else
+    {
+        <button type="button" class="chat-launcher primary" @onclick="OpenAsync" data-testid="chat-open">@L["Chat.Open"]</button>
+    }
+</div>
+
+@code {
+    private sealed class Line(bool fromUser, string text)
+    {
+        public bool FromUser { get; } = fromUser;
+
+        public string Text { get; set; } = text;
+    }
+
+    private readonly CancellationTokenSource lifetime = new();
+    private readonly List<Line> messages = [];
+    private ClaimsPrincipal user = new();
+    private IReadOnlyList<ChatTenant>? tenants;
+    private IReadOnlyList<ConversationInfo>? history;
+    private Guid? tenantId;
+    private Guid? conversationId;
+    private bool open;
+    private bool unavailable;
+    private bool busy;
+    private bool showHistory;
+    private bool readOnly;
+    private string draft = string.Empty;
+    private string? status;
+    private string? error;
+
+    [CascadingParameter]
+    private Task<AuthenticationState> Auth { get; set; } = default!;
+
+    private async Task OpenAsync()
+    {
+        open = true;
+        user = (await Auth).User;
+        if (!Chat.IsConfigured)
+        {
+            return;
+        }
+
+        var result = await Chat.ListChatTenantsAsync(user, lifetime.Token);
+        unavailable = !result.Succeeded;
+        tenants = result.Value ?? [];
+    }
+
+    private void Close() => open = false;
+
+    private void SelectTenantAsync(ChangeEventArgs e)
+    {
+        tenantId = Guid.TryParse(e.Value?.ToString(), out var id) ? id : null;
+        NewConversation();
+        history = null;
+        showHistory = false;
+    }
+
+    private void NewConversation()
+    {
+        conversationId = null;
+        readOnly = false;
+        messages.Clear();
+        error = null;
+        status = null;
+    }
+
+    private async Task ToggleHistoryAsync()
+    {
+        showHistory = !showHistory;
+        if (showHistory && tenantId is { } tenant)
+        {
+            history = null;
+            var result = await Chat.ListConversationsAsync(user, tenant, "Staff", null, 20, lifetime.Token);
+            history = result.Value ?? [];
+            error = result.Succeeded ? null : Describe(result.Status, result.Code);
+        }
+    }
+
+    private async Task OpenPastAsync(ConversationInfo item)
+    {
+        var result = await Chat.GetConversationAsync(user, item.Id, lifetime.Token);
+        if (!result.Succeeded)
+        {
+            error = Describe(result.Status, result.Code);
+            return;
+        }
+
+        messages.Clear();
+        messages.AddRange(result.Value!.Messages.Where(m => m.Kind is "User" or "Assistant").Select(m => new Line(m.Kind == "User", m.Text)));
+        conversationId = item.Id;
+
+        // Only the person who started a conversation can continue it; others may read it.
+        readOnly = item.StartedBy != (user.FindFirstValue(ClaimTypes.NameIdentifier) ?? AdminGuard.UserName(user));
+        showHistory = false;
+        error = null;
+    }
+
+    private async Task SendAsync()
+    {
+        var text = draft.Trim();
+        if (busy || text.Length == 0 || tenantId is not { } tenant)
+        {
+            return;
+        }
+
+        busy = true;
+        error = null;
+        try
+        {
+            if (conversationId is null)
+            {
+                var opened = await Chat.OpenConversationAsync(user, tenant, lifetime.Token);
+                if (!opened.Succeeded)
+                {
+                    error = Describe(opened.Status, opened.Code);
+                    return;
+                }
+
+                conversationId = opened.Value;
+            }
+
+            draft = string.Empty;
+            messages.Add(new Line(true, text));
+            var answer = new Line(false, string.Empty);
+            messages.Add(answer);
+            status = L["Chat.Thinking"];
+            await foreach (var e in Chat.SendMessageAsync(user, conversationId.Value, text, lifetime.Token))
+            {
+                switch (e)
+                {
+                    case ChatStreamEvent.Delta delta:
+                        answer.Text += delta.Text;
+                        status = null;
+                        break;
+                    case ChatStreamEvent.ToolUsed:
+                        status = L["Chat.LookingUp"];
+                        break;
+                    case ChatStreamEvent.Done:
+                        status = null;
+                        break;
+                    case ChatStreamEvent.Failed failed:
+                        status = null;
+                        error = Describe(failed.Status, failed.Code);
+                        break;
+                }
+
+                StateHasChanged();
+            }
+
+            if (answer.Text.Length == 0)
+            {
+                messages.Remove(answer);
+            }
+        }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested)
+        {
+        }
+        finally
+        {
+            busy = false;
+            status = null;
+        }
+    }
+
+    private string Describe(ChatCallStatus result, string? code) => code switch
+    {
+        "bot_disabled" => L["Chat.Error.BotDisabled"],
+        "message_limit" => L["Chat.Error.MessageLimit"],
+        "cost_cap" => L["Chat.Error.CostCap"],
+        "no_provider" or "no_prompt" => L["Chat.Error.NoProvider"],
+        _ => result switch
+        {
+            ChatCallStatus.RateLimited => L["Chat.Error.RateLimited"],
+            ChatCallStatus.Forbidden or ChatCallStatus.Unauthorized => L["Chat.Error.Denied"],
+            ChatCallStatus.Invalid or ChatCallStatus.Conflict => L["Chat.Error.Rejected"],
+            ChatCallStatus.NotFound => L["Chat.Error.NotFound"],
+            _ => L["Chat.Unavailable"],
+        },
+    };
+
+    public void Dispose()
+    {
+        lifetime.Cancel();
+        lifetime.Dispose();
+    }
+}

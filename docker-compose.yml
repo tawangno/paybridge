@@ -114,6 +114,9 @@ services:
       Database__MigrateOnStartup: "true"
       AdminSeed__Email: ${ADMIN_EMAIL:-admin@paybridge.local}
       AdminSeed__Password: ${ADMIN_PASSWORD:?Set it in .env}
+      AiSupportChat__BaseUrl: ${AISUPPORTCHAT_URL:-}
+      AiSupportChat__PublicUrl: ${AISUPPORTCHAT_PUBLIC_URL:-}
+      AiSupportChat__StaffTokenSecret: ${AISUPPORTCHAT_STAFF_TOKEN_SECRET:-}
     ports:
       - "${ADMIN_PORT:-5282}:8080"
 

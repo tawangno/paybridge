@@ -1,0 +1,141 @@
+@page "/bot-settings"
+@attribute [Authorize(Policy = AdminRoles.CanOperate)]
+@inject IBotSettings Settings
+@inject IStringLocalizer<SharedResource> L
+
+<PageTitle>@L["Bot.Title"] · PayBridge</PageTitle>
+
+<h1>@L["Bot.Title"]</h1>
+
+@if (!Settings.IsConfigured)
+{
+    <div class="empty-state" data-testid="bot-not-configured"><p>@L["Bot.NotConfigured"]</p></div>
+}
+else
+{
+    <nav class="tabs" aria-label="@L["Bot.Title"]">
+        @foreach (var (key, label) in Tabs)
+        {
+            <button type="button" class="@(tab == key ? "selected" : null)" aria-pressed="@(tab == key)" @onclick="() => SelectTabAsync(key)" data-testid="tab-@key">@L[label]</button>
+        }
+    </nav>
+
+    @switch (tab)
+    {
+        case "bots":
+            @if (overview is null)
+            {
+                <p class="muted">@L["Common.Loading"]</p>
+            }
+            else
+            {
+                @if (overview.Unavailable)
+                {
+                    <p class="alert error" role="alert" data-testid="bot-unavailable">@L["Bot.Error.Unavailable"]</p>
+                }
+
+                <div class="master-detail">
+                    <aside class="master">
+                        <input type="search" class="search" placeholder="@L["Common.Search"]" @bind="search" @bind:event="oninput" aria-label="@L["Common.Search"]" />
+                        <p class="progress">@L["Bot.Progress", overview.Tenants.Count(t => t.BotIsEnabled), overview.Tenants.Count]</p>
+                        <div class="items">
+                            @foreach (var row in Visible)
+                            {
+                                <button type="button" class="item @(row.TenantId == selected ? "selected" : null)" @onclick="() => selected = row.TenantId">
+                                    <span>@row.Name</span>
+                                    <span class="badge @(row.BotIsEnabled ? "ok" : "todo")">@(row.BotIsEnabled ? L["Bot.On"] : L["Bot.Off"])</span>
+                                </button>
+                            }
+                        </div>
+                    </aside>
+                    <section class="detail">
+                        @if (overview.Tenants.FirstOrDefault(t => t.TenantId == selected) is { } current)
+                        {
+                            <BotDetail Row="current" User="user" CanAdminister="canAdminister" OnChanged="LoadAsync" />
+                        }
+                        else
+                        {
+                            <div class="empty-state" data-testid="empty-state"><p>@L["Bot.PickTenant"]</p></div>
+                        }
+                    </section>
+                </div>
+            }
+            break;
+        case "providers":
+            <AiProvidersPanel User="user" CanAdminister="canAdminister" />
+            break;
+        case "prompts":
+            <PromptsPanel User="user" />
+            break;
+        default:
+            @if (changes is null)
+            {
+                <p class="muted">@L["Common.Loading"]</p>
+            }
+            else if (changes.Count == 0)
+            {
+                <div class="empty-state"><p>@L["Bot.NoChanges"]</p></div>
+            }
+            else
+            {
+                <table data-testid="bot-changes">
+                    <thead><tr><th>@L["Audit.At"]</th><th>@L["Audit.User"]</th><th>@L["Audit.Action"]</th><th>@L["Audit.Entity"]</th><th>@L["Audit.New"]</th></tr></thead>
+                    <tbody>
+                        @foreach (var c in changes)
+                        {
+                            <tr>
+                                <td>@c.ChangedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)</td>
+                                <td>@c.ChangedByName (@c.Role)</td>
+                                <td>@c.Action</td>
+                                <td>@c.Entity / @c.EntityKey</td>
+                                <td><code class="body">@c.AfterJson</code></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            }
+            break;
+    }
+}
+
+@code {
+    private static readonly (string Key, string Label)[] Tabs =
+        [("bots", "Bot.TabBots"), ("providers", "Bot.TabProviders"), ("prompts", "Bot.TabPrompts"), ("history", "Bot.TabHistory")];
+
+    private string tab = "bots";
+    private BotOverview? overview;
+    private IReadOnlyList<ConfigChangeInfo>? changes;
+    private ClaimsPrincipal user = new();
+    private bool canAdminister;
+    private Guid? selected;
+    private string search = string.Empty;
+
+    [CascadingParameter]
+    private Task<AuthenticationState> Auth { get; set; } = default!;
+
+    private IEnumerable<BotTenantRow> Visible =>
+        (overview?.Tenants ?? []).Where(t => search.Length == 0 || t.Name.Contains(search, StringComparison.OrdinalIgnoreCase)).Take(200);
+
+    protected override async Task OnInitializedAsync()
+    {
+        user = (await Auth).User;
+        canAdminister = user.MayAdminister();
+        if (Settings.IsConfigured)
+        {
+            await LoadAsync();
+        }
+    }
+
+    private async Task LoadAsync() => overview = await Settings.OverviewAsync(user);
+
+    private async Task SelectTabAsync(string key)
+    {
+        tab = key;
+        if (key == "history")
+        {
+            changes = null;
+            var result = await Settings.ChangesAsync(user);
+            changes = result.Value ?? [];
+        }
+    }
+}
