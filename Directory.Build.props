@@ -9,4 +9,8 @@
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
   </PropertyGroup>
+  <ItemGroup>
+    <!-- Serilog 11 pulls System.Text.Json 11.0.0 (GHSA-jhxf-6qff-p2jg, GHSA-mr7c-36pq-2g89); pin the patched version. -->
+    <PackageReference Include="System.Text.Json" Version="11.0.1" />
+  </ItemGroup>
 </Project>
