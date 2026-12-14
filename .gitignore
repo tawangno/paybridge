@@ -488,3 +488,4 @@ $RECYCLE.BIN/
 # Local-only working notes (not published)
 CLAUDE.md
 docs/PROGRESS.md
+.claude/
